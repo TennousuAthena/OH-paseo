@@ -1,5 +1,35 @@
 # OH-Paseo 交接文档
 
+## 当前交接（2026-11-30）
+
+原版 `0.18.1 / 1000013` 已在 Mate 90 Pro API 26 模拟器完成 **Claude 代理端到端验证**：真实 daemon 驱动 `claude` CLI，应用界面完成全部交互。本轮验证了 11 月 28 日遗留的「真实 AI 会话」空白。
+
+| 验证场景 | 结果 |
+| --- | --- |
+| 直连主机 | 欢迎页 Direct connection 填入 `localhost:6771` 后进入 open-project，品牌为 Paseo for HarmonyOS |
+| 工作区与会话历史 | 侧栏展开 emulator-check，进入 main 后完整回读第一轮提问、命令与文件读取摘要、`node --test` 答案 |
+| 界面发送消息 | 中文提示词经输入框发出，代理从 idle 转 running |
+| 权限审批 | Write 工具弹出 Deny / Accept 审批卡，点 Accept 后代理继续，31 秒完成并回复「已创建」 |
+| 文件落盘 | Mac 侧 `emulator-check/claude-e2e-proof.txt` 内容为「鸿蒙端到端验证通过 2026-11-30。」 |
+| Git 差异面板 | Changes 列出 README.md +1、`claude-e2e-proof.txt` +1、`e2e-marker.txt` +1，中文 diff 高亮渲染正确 |
+| 冷启动恢复 | force-stop 后重开应用，自动恢复同一工作区与全部对话历史 |
+
+证据截图：[对话与审批](evidence/paseo-0.18.1-claude-chat.png)、[Git 差异面板](evidence/paseo-0.18.1-claude-changes.jpeg)。语音按钮与鸿蒙语音链路在 11 月 29 日专项中已验收，本轮未重复。
+
+### 模拟器调试要点（本轮实测踩坑）
+
+- **端口转发必须用 `hdc rport`，不是 `fport`**。`fport` 是把宿主流量转发进设备，`rport` 才是设备回连宿主。方向用反时规则显示 `[Forward]` 但 `/proc/net/tcp` 里没有监听，应用报「Transport closed (code 1006)」。
+- **宿主 daemon 端口不要和设备转发端口相同**。`hdc` 服务自身会在宿主 `::1` 监听同名端口，与 daemon 的 IPv4 监听冲突形成黑洞。本轮组合：设备 `tcp:6771` → 宿主 `tcp:6785`。
+- **daemon 监听地址要用 `[::]:端口`**。只绑 `127.0.0.1` 时 hdc 回连走 IPv6 `::1` 被拒。`[::]` 双栈后 IPv4/IPv6 均通。0.18.1 快照的 dev 入口：`PASEO_HOME=/tmp/<home> PASEO_LISTEN='[::]:6785' PASEO_CORS_ORIGINS='*' PASEO_SKIP_DEV_SERVER_BUILD=1 ./scripts/dev-daemon.sh`。
+- 应用侧 Host 填 `localhost` + 转发端口；`10.0.2.2` 网关在这台 Mac 上被 VPN 劫持，不可用。
+- 快照首次使用需 `npm ci`（本轮在线执行成功，此前的离线缓存只恢复了前端依赖，服务端构建缺 `pino`、`concurrently`）。`npm run build:server` 内的 `concurrently` 可替换为顺序执行 `build:client` → `build:highlight` → `build:plugin` → `build:relay` → server/cli 各自 build。
+- daemon 若要驱动 claude，直接读宿主 `~/.claude` 凭据即可，无需额外配置。
+- WebView 内 React Native Pressable 不吃 CDP `Runtime.evaluate` 派发的合成事件，`Input.dispatchMouseEvent` 有效。发送按钮等控件坐标用 `getBoundingClientRect` 现取，不要按截图比例推算（ArkWeb 视口 CSS 尺寸与物理像素比例不固定）。
+
+### 发布状态
+
+release 分支已提交 0.18.1 全部适配源码。本轮验证所用的应用与发布产物内容一致（voice-ui 修正版即最终补丁链）。云智工坊仍为 `0.16.2 / 1000012`，未变。
+
 ## 当前交接（2026-11-28）
 
 原名称版的构建目标是官方 [Paseo v0.18.1](https://github.com/getpaseo/paseo/releases/tag/v0.18.1)，提交 `57bdc689cc2db3b310e3588cf535137114a317d4`，包名 `moe.kiwi.ohpaseo`，目标版本码 `1000013`。原版单独使用 `runtime/verified-paseo-0.18.1`。工坊继续使用原来的 0.16.2 快照。[构建入口](../README.harmonyos.md)
