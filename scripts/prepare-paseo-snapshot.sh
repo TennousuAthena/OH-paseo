@@ -2,8 +2,9 @@
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 UPSTREAM="$ROOT_DIR/upstream/paseo"
-SNAPSHOT="$ROOT_DIR/runtime/verified-paseo"
-COMMIT=1c00b365c9e0b74c1580eba33d905d693125ae21 # v0.15.4
+EDITION="${1:-paseo}"
+SNAPSHOT="$(python3 "$ROOT_DIR/scripts/harmonyos_editions.py" "$EDITION" snapshot)"
+COMMIT="$(python3 "$ROOT_DIR/scripts/harmonyos_editions.py" "$EDITION" upstreamCommit)"
 if [[ -e "$SNAPSHOT" ]]; then
   if [[ -f "$SNAPSHOT/.upstream-commit" && "$(cat "$SNAPSHOT/.upstream-commit")" == "$COMMIT" ]]; then
     echo "Reusing existing source snapshot: $SNAPSHOT"

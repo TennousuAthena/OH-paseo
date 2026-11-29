@@ -2,6 +2,8 @@ import { constants, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { setTimeout as delay } from "node:timers/promises";
+import type { PushEdition } from "../shared/rpc.ts";
+import { PUSH_BRANDS } from "./editions.ts";
 
 const Account = z.object({
   project_id: z.string().regex(/^\d+$/),
@@ -12,6 +14,7 @@ const Account = z.object({
 type Account = z.infer<typeof Account>;
 export type PushCategory = "MARKETING" | "WORK";
 export interface PushMessage {
+  edition?: PushEdition;
   token: string;
   serverId: string;
   agentId: string;
@@ -41,6 +44,7 @@ export class HuaweiSender {
   constructor(
     private options: {
       accountPath: string;
+      edition?: PushEdition;
       category?: PushCategory;
       testMode?: boolean;
       // Injectable only from server tests, never from a client RPC or settings.
@@ -59,7 +63,10 @@ export class HuaweiSender {
     }
   }
 
-  status() {
+  status(edition: PushEdition = "paseo") {
+    if (edition !== (this.options.edition ?? "paseo")) {
+      return { ready: false, message: `${PUSH_BRANDS[edition].name}的推送服务尚未配置。` };
+    }
     try {
       this.account();
       return { ready: true, message: "华为推送服务账号已配置。" };
@@ -69,6 +76,11 @@ export class HuaweiSender {
   }
 
   async send(message: PushMessage, signal: AbortSignal): Promise<SendResult> {
+    const edition = message.edition ?? "paseo";
+    if (edition !== (this.options.edition ?? "paseo")) {
+      return { accepted: false, invalidToken: false, message: this.status(edition).message };
+    }
+    const brand = PUSH_BRANDS[edition];
     const account = this.account();
     const endpoint =
       this.options.endpoint ??
@@ -79,10 +91,10 @@ export class HuaweiSender {
           category: this.options.category ?? "MARKETING",
           title:
             message.kind === "permission"
-              ? "Paseo · 需要确认"
+              ? `${brand.name} · 需要确认`
               : message.kind === "test"
-                ? "Paseo · 测试通知"
-                : "Paseo · 任务完成",
+                ? `${brand.name} · 测试通知`
+                : `${brand.name} · 任务完成`,
           body:
             message.kind === "permission"
               ? "有一项操作等待你的确认，点击返回会话。"
@@ -92,7 +104,7 @@ export class HuaweiSender {
           foregroundShow: message.kind === "test",
           clickAction: {
             actionType: 1,
-            action: "moe.kiwi.ohpaseo.PUSH_OPEN",
+            action: brand.action,
             data: {
               pushSource: "ohpaseo-push-v1",
               pushEventId: message.eventId,

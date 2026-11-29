@@ -1,6 +1,7 @@
 {
   "string": [
     { "name": "dialog_cancel", "value": "取消" },
-    { "name": "dialog_confirm", "value": "确定" }
+    { "name": "dialog_confirm", "value": "确定" },
+    { "name": "microphone_permission_reason", "value": "用于听写和语音模式中的语音录制。" }
   ]
 }

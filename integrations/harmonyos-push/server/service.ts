@@ -2,8 +2,9 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
-import { RegisterInput } from "../shared/rpc.ts";
-import { HuaweiSender, type PushMessage } from "./huawei.ts";
+import { RegisterInput, type PushEdition } from "../shared/rpc.ts";
+import type { PushMessage } from "./huawei.ts";
+import type { PushSender } from "./editions.ts";
 
 const LEASE = 48 * 60 * 60 * 1000;
 const Binding = RegisterInput.extend({
@@ -13,6 +14,7 @@ const Binding = RegisterInput.extend({
   lastError: z.string().optional(),
 });
 type Binding = z.infer<typeof Binding>;
+const bindingKey = (id: string, edition: PushEdition = "paseo") => `${edition}:${id}`;
 export class PushService {
   private bindings = new Map<string, Binding>();
   private active = new Map<string, Set<AbortController>>();
@@ -21,7 +23,7 @@ export class PushService {
   private stopped = false;
   constructor(
     private file: string,
-    private sender: HuaweiSender,
+    private sender: PushSender,
     private now = Date.now,
   ) {
     try {
@@ -30,7 +32,8 @@ export class PushService {
         .max(1000)
         .parse(JSON.parse(readFileSync(file, "utf8")));
       for (const record of records)
-        if (record.expiresAt > this.now()) this.bindings.set(record.installationId, record);
+        if (record.expiresAt > this.now())
+          this.bindings.set(bindingKey(record.installationId, record.edition), record);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT")
         throw new Error("无法读取推送设备存储，请检查主机私有配置目录。", { cause: error });
@@ -45,8 +48,8 @@ export class PushService {
     );
     renameSync(`${this.file}.tmp`, this.file);
   }
-  status() {
-    return this.sender.status();
+  status(edition: PushEdition = "paseo") {
+    return { ...this.sender.status(edition), editions: ["paseo", "yunzhi"] as PushEdition[] };
   }
   register(input: z.infer<typeof RegisterInput>) {
     for (const [id, record] of this.bindings) {
@@ -56,11 +59,12 @@ export class PushService {
       }
     }
     const value = RegisterInput.parse(input);
-    const previous = this.bindings.get(value.installationId);
+    const id = bindingKey(value.installationId, value.edition);
+    const previous = this.bindings.get(id);
     if (this.bindings.size >= 1000 && !previous)
       return { ready: false, message: "主机已达到推送设备数量上限。" };
-    if (previous && previous.token !== value.token) this.abort(value.installationId);
-    this.bindings.set(value.installationId, {
+    if (previous && previous.token !== value.token) this.abort(id);
+    this.bindings.set(id, {
       ...value,
       expiresAt: this.now() + LEASE,
       seenAt: this.now(),
@@ -68,7 +72,7 @@ export class PushService {
       lastError: previous?.lastError,
     });
     this.save();
-    const status = this.status();
+    const status = this.status(value.edition);
     return {
       ready: status.ready,
       message: status.ready
@@ -79,13 +83,15 @@ export class PushService {
   private abort(id: string) {
     this.active.get(id)?.forEach((controller) => controller.abort());
   }
-  revoke(id: string) {
+  revoke(installationId: string, edition: PushEdition = "paseo") {
+    const id = bindingKey(installationId, edition);
     this.abort(id);
     this.bindings.delete(id);
     this.save();
     return { ready: true, message: "此设备已注销，其他设备不受影响。" };
   }
-  async test(id: string) {
+  async test(installationId: string, edition: PushEdition = "paseo") {
+    const id = bindingKey(installationId, edition);
     if (this.now() - (this.tests.get(id) ?? 0) < 30_000)
       return { ready: false, message: "请等待 30 秒后再发送测试通知。" };
     this.tests.set(id, this.now());
@@ -113,7 +119,7 @@ export class PushService {
     eventId: string,
     kind: PushMessage["kind"],
   ) {
-    const id = binding.installationId;
+    const id = bindingKey(binding.installationId, binding.edition);
     const key = `${id}:${eventId}`;
     if (this.stopped || binding.delivered.includes(eventId) || this.inFlight.has(key))
       return { ready: true, message: "通知已处理。" };
@@ -124,12 +130,19 @@ export class PushService {
     this.active.set(id, controllers);
     try {
       const result = await this.sender.send(
-        { token: binding.token, serverId: binding.serverId, agentId, eventId, kind },
+        {
+          edition: binding.edition,
+          token: binding.token,
+          serverId: binding.serverId,
+          agentId,
+          eventId,
+          kind,
+        },
         controller.signal,
       );
       const current = this.bindings.get(id);
       if (current?.token === binding.token) {
-        if (result.invalidToken) this.revoke(id);
+        if (result.invalidToken) this.revoke(binding.installationId, binding.edition);
         else if (result.accepted) {
           current.delivered = [...current.delivered, eventId].slice(-128);
           current.lastError = undefined;

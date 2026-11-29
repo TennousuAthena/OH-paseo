@@ -5,22 +5,35 @@ import { randomUUID } from "node:crypto";
 import { serviceStatus, registerDevice, revokeDevice, testDevice } from "./shared/rpc.ts";
 import { HuaweiSender } from "./server/huawei.ts";
 import { PushService } from "./server/service.ts";
+import { EditionSender } from "./server/editions.ts";
 
 export default function contribute(server: PluginServerContext) {
   const directory =
     process.env.OHPASEO_PUSH_DATA_DIR ??
     join(process.env.PASEO_HOME ?? join(homedir(), ".paseo"), "harmonyos-push");
-  const sender = new HuaweiSender({
-    accountPath:
-      process.env.OHPASEO_HUAWEI_SERVICE_ACCOUNT ?? join(directory, "service-account.json"),
-    category: process.env.OHPASEO_PUSH_CATEGORY === "WORK" ? "WORK" : "MARKETING",
-    testMode: process.env.OHPASEO_PUSH_TEST_MODE === "1",
+  const sender = new EditionSender({
+    paseo: new HuaweiSender({
+      accountPath:
+        process.env.OHPASEO_HUAWEI_SERVICE_ACCOUNT ?? join(directory, "service-account.json"),
+      category: process.env.OHPASEO_PUSH_CATEGORY === "WORK" ? "WORK" : "MARKETING",
+      testMode: process.env.OHPASEO_PUSH_TEST_MODE === "1",
+    }),
+    yunzhi: new HuaweiSender({
+      edition: "yunzhi",
+      accountPath:
+        process.env.YUNZHI_HUAWEI_SERVICE_ACCOUNT ??
+        join(directory, "yunzhi", "service-account.json"),
+      category: process.env.YUNZHI_PUSH_CATEGORY === "WORK" ? "WORK" : "MARKETING",
+      testMode: process.env.YUNZHI_PUSH_TEST_MODE === "1",
+    }),
   });
   const service = new PushService(join(directory, "devices.json"), sender);
-  server.handle(serviceStatus, () => service.status());
+  server.handle(serviceStatus, ({ edition }) => service.status(edition));
   server.handle(registerDevice, (input) => service.register(input));
-  server.handle(revokeDevice, ({ installationId }) => service.revoke(installationId));
-  server.handle(testDevice, ({ installationId }) => service.test(installationId));
+  server.handle(revokeDevice, ({ installationId, edition }) =>
+    service.revoke(installationId, edition),
+  );
+  server.handle(testDevice, ({ installationId, edition }) => service.test(installationId, edition));
   // Enqueue without holding up the agent lifecycle. Cancellation during plugin
   // teardown aborts network requests; hook errors never contain vendor payloads.
   const pending = new Set<Promise<unknown>>();

@@ -4,8 +4,9 @@ import { util } from '@kit.ArkTS';
 import { deviceInfo, BusinessError } from '@kit.BasicServicesKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { pushService } from '@kit.PushKit';
+import { APP_EDITION, APP_NAME, APP_PUSH_ACTION, APP_PRIVACY_REVISION } from '../config/AppBrand';
 
-export const PUSH_ACTION: string = 'moe.kiwi.ohpaseo.PUSH_OPEN';
+export const PUSH_ACTION: string = APP_PUSH_ACTION;
 
 export interface PushTapData {
   serverId: string;
@@ -30,9 +31,11 @@ export interface PushStatus {
 // The token stays in the trusted bundled document and its authenticated daemon RPC.
 // Service-account keys and push API credentials never belong on the device.
 class HarmonyPush {
+  private ability: UIAbility | null = null;
   private context: common.UIAbilityContext | null = null;
   private store: preferences.Preferences | null = null;
   private enabled: boolean = false;
+  private consentRevision: string = '';
   private permission: boolean = false;
   private installationId: string = '';
   private token: string = '';
@@ -41,7 +44,9 @@ class HarmonyPush {
   private refreshing: Promise<PushStatus> | null = null;
   private pendingTap: PushTap | null = null;
   private listeners: Array<() => void> = [];
+  private listeningForToken: boolean = false;
   private tokenListener: (token: string) => void = (token: string) => {
+    if (!this.hasCurrentConsent()) return;
     this.token = token;
     this.error = '';
     this.notify();
@@ -49,10 +54,15 @@ class HarmonyPush {
   readonly supported: boolean = canIUse('SystemCapability.Push.PushService');
 
   initialize(ability: UIAbility, want: Want): void {
+    this.ability = ability;
     this.context = ability.context;
     try {
       this.store = preferences.getPreferencesSync(ability.context, { name: 'harmony-push' });
-      this.enabled = this.store.getSync('enabled', false) as boolean;
+      const enabled = this.store.getSync('enabled', false) as boolean;
+      if (APP_EDITION === 'yunzhi') {
+        this.consentRevision = this.store.getSync('consentRevision', '') as string;
+      }
+      this.enabled = enabled && this.hasCurrentConsent();
       this.installationId = this.store.getSync('installationId', '') as string;
       if (!this.installationId) {
         this.installationId = util.generateRandomUUID(true);
@@ -64,17 +74,21 @@ class HarmonyPush {
     } catch (_) {
       this.error = '无法读取通知设置，请重新启动应用。';
     }
-    if (this.supported && deviceInfo.sdkApiVersion >= 23) {
-      try { pushService.on('tokenUpdate', ability, this.tokenListener); } catch (_) { /* Retry on foreground. */ }
+    // Store edition only touches Push Kit after the user has enabled the
+    // feature. Existing Paseo installs retain their original subscription flow.
+    if (APP_EDITION !== 'yunzhi' || this.enabled) {
+      this.startTokenListener();
     }
     this.receiveWant(want);
   }
 
   destroy(): void {
-    if (this.supported && deviceInfo.sdkApiVersion >= 23) {
+    if (this.listeningForToken) {
       try { pushService.off('tokenUpdate', this.tokenListener); } catch (_) {}
     }
+    this.listeningForToken = false;
     this.listeners = [];
+    this.ability = null;
     this.context = null;
   }
 
@@ -90,7 +104,24 @@ class HarmonyPush {
   setForeground(value: boolean): void {
     this.foreground = value;
     this.notify();
-    if (value) this.refresh().catch(() => {});
+    if (value) {
+      if (this.enabled) this.startTokenListener();
+      this.refresh().catch(() => {});
+    }
+  }
+
+  private startTokenListener(): void {
+    if (this.listeningForToken || !this.ability || !this.supported || deviceInfo.sdkApiVersion < 23) return;
+    if (APP_EDITION === 'yunzhi' && (!this.enabled || !this.hasCurrentConsent())) return;
+    try {
+      pushService.on('tokenUpdate', this.ability, this.tokenListener);
+      this.listeningForToken = true;
+    } catch (_) { /* Retry after explicit enable or on foreground. */ }
+  }
+
+  private hasCurrentConsent(): boolean {
+    return APP_EDITION !== 'yunzhi' ||
+      (APP_PRIVACY_REVISION.length === 64 && this.consentRevision === APP_PRIVACY_REVISION);
   }
 
   snapshot(): PushStatus {
@@ -101,13 +132,18 @@ class HarmonyPush {
     };
   }
 
-  async enable(): Promise<PushStatus> {
+  async enable(privacyRevision: string = ''): Promise<PushStatus> {
+    if (APP_EDITION === 'yunzhi' &&
+      (APP_PRIVACY_REVISION.length !== 64 || privacyRevision !== APP_PRIVACY_REVISION)) {
+      this.error = `请先阅读并同意当前版本的${APP_NAME}隐私政策，再开启消息推送。`;
+      return this.snapshot();
+    }
     if (!this.context || !this.supported) {
       this.error = '此设备不支持华为系统推送。';
       return this.snapshot();
     }
     if (!this.foreground) {
-      this.error = '请先返回 Paseo 前台，再开启消息通知。';
+      this.error = `请先返回 ${APP_NAME} 前台，再开启消息通知。`;
       return this.snapshot();
     }
     try {
@@ -116,14 +152,19 @@ class HarmonyPush {
       }
       this.permission = await notificationManager.isNotificationEnabled();
       if (!this.permission) {
-        this.error = '通知权限未开启，请在系统通知设置中允许 Paseo 发送通知。';
+        this.error = `通知权限未开启，请在系统通知设置中允许 ${APP_NAME} 发送通知。`;
         return this.snapshot();
       }
-      this.enabled = true;
+      if (APP_EDITION === 'yunzhi') {
+        this.store?.putSync('consentRevision', APP_PRIVACY_REVISION);
+        this.consentRevision = APP_PRIVACY_REVISION;
+      }
       this.store?.putSync('enabled', true);
       this.store?.flushSync();
+      this.enabled = true;
+      this.startTokenListener();
     } catch (_) {
-      this.error = '无法开启通知，请在系统通知设置中允许 Paseo 后重试。';
+      this.error = `无法开启通知，请在系统通知设置中允许 ${APP_NAME} 后重试。`;
       return this.snapshot();
     }
     return this.refresh();
@@ -138,7 +179,7 @@ class HarmonyPush {
   private async refreshInner(): Promise<PushStatus> {
     try {
       this.permission = await notificationManager.isNotificationEnabled();
-      if (this.enabled && this.permission && this.supported) {
+      if (this.enabled && this.hasCurrentConsent() && this.permission && this.supported) {
         this.token = await pushService.getToken();
         this.error = '';
       } else {

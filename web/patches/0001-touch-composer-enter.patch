@@ -1,45 +1,44 @@
 diff --git a/packages/app/src/composer/input/input.tsx b/packages/app/src/composer/input/input.tsx
-index 8cb8cd4c3..0cc1d4615 100644
 --- a/packages/app/src/composer/input/input.tsx
 +++ b/packages/app/src/composer/input/input.tsx
-@@ -30,7 +30,7 @@ import { ICON_SIZE, type Theme } from "@/styles/theme";
+@@ -52,7 +52,7 @@
  import { ArrowUp, Mic, MicOff, CornerDownLeft, Plus, Square } from "lucide-react-native";
  import * as Haptics from "expo-haptics";
  import { useDictation } from "@/hooks/use-dictation";
--import { hasFinePointer } from "@/hooks/use-fine-pointer";
-+import { hasFinePointer, useHasFinePointer } from "@/hooks/use-fine-pointer";
+-import { hasFinePointer } from "@/hooks/pointer-capabilities";
++import { hasFinePointer, usePointerCapabilities } from "@/hooks/pointer-capabilities";
  import { DictationOverlay } from "@/components/dictation-controls";
  import { RealtimeVoiceOverlay } from "@/components/realtime-voice-overlay";
  import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-@@ -1276,6 +1276,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+@@ -1341,6 +1341,7 @@
      const mode = resolveComposerInputMode(inputMode);
      const { t } = useTranslation();
      const isCompact = useIsCompactFormFactor();
-+    const hasDesktopPointer = useHasFinePointer();
++    const { finePointer: hasFineSubmitPointer } = usePointerCapabilities();
      const { height: windowHeight } = useWindowDimensions();
      const editingSession = useComposerEditingSession(inputMode, props.editingSession);
      const isFullscreen = useComposerFullscreen(editingSession);
-@@ -1775,7 +1776,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+@@ -1860,7 +1861,8 @@
      );
  
      const shouldHandleWebKeyPress = isWeb;
 -    const shouldSubmitOnEnter = isWeb && !isCompact;
 +    // Wide touch tablets still use a soft keyboard whose Return key inserts a newline.
-+    const shouldSubmitOnEnter = isWeb && !isCompact && hasDesktopPointer;
++    const shouldSubmitOnEnter = isWeb && !isCompact && hasFineSubmitPointer;
  
      const handleDesktopKeyPress = useCallback(
        (event: WebTextInputKeyPressEvent) => {
-@@ -2019,7 +2021,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+@@ -2111,7 +2113,7 @@
            submitLabel={submitLabel}
            submitButtonTestID={submitButtonTestID}
-           buttonIconSize={buttonIconSize}
+           glyph={toolbarGlyph}
 -          sendKeys={resolveSendKeys(sendShortcut)}
 +          sendKeys={shouldSubmitOnEnter ? resolveSendKeys(sendShortcut) : null}
            sendTooltipLabel={sendTooltipLabel}
          />
        ),
-@@ -2042,6 +2044,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
-         buttonIconSize,
+@@ -2134,6 +2136,7 @@
+         toolbarGlyph,
          sendShortcut,
          sendTooltipLabel,
 +        shouldSubmitOnEnter,

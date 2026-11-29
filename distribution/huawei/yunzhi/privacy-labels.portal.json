@@ -1,0 +1,101 @@
+{
+  "status": "saved_in_version_draft_not_submitted",
+  "verifiedAt": "2026-11-13",
+  "bundleName": "moe.kiwi.yunzhiworkshop",
+  "personalInformationCollection": true,
+  "businessScenarios": ["应用功能", "向第三方披露", "跨境传输"],
+  "unselectedBusinessScenarios": ["产品个性化", "分析", "广告与营销", "其他用途"],
+  "dataItemsPerScenario": 15,
+  "mappingAppliesToEachSelectedScenario": true,
+  "dataItems": [
+    {
+      "category": "标识符",
+      "item": "用户标识符",
+      "actualData": "主机、客户端、会话及用户选择的服务分配的标识；不要求注册云智工坊开发者账号"
+    },
+    {
+      "category": "标识符",
+      "item": "其他设备标识符",
+      "actualData": "随机安装标识、Push Token、配对认证凭据；不采集平台示例中的车架号、发动机号或车牌号"
+    },
+    {
+      "category": "基本资料",
+      "item": "账号信息",
+      "actualData": "用户主动输入的主机访问口令，以及用户主动提交公开反馈时的 GitHub 账号资料"
+    },
+    {
+      "category": "用户内容",
+      "item": "图片或视频",
+      "actualData": "用户主动选取并发送的图片或附件；不批量读取相册"
+    },
+    {
+      "category": "用户内容",
+      "item": "文字信息",
+      "actualData": "提示词、助手回复、代码、终端输入输出及用户主动提交的反馈文字"
+    },
+    {
+      "category": "用户内容",
+      "item": "搜索词",
+      "actualData": "用户在会话历史等远程功能中主动输入的查询内容"
+    },
+    {
+      "category": "用户内容",
+      "item": "剪贴板",
+      "actualData": "用户主动复制、粘贴的内容；不是持续后台读取剪贴板"
+    },
+    {
+      "category": "用户内容",
+      "item": "其他用户内容",
+      "actualData": "用户选择的项目文件、文件路径、工作空间与任务内容"
+    },
+    {
+      "category": "应用信息",
+      "item": "应用基本信息",
+      "actualData": "包名、版本、应用身份与推送服务必要应用信息"
+    },
+    {
+      "category": "应用信息",
+      "item": "应用运行日志",
+      "actualData": "本地诊断及用户主动复制并提交的错误和连接信息；未发现自动上传开发者分析平台"
+    },
+    {
+      "category": "应用信息",
+      "item": "应用设置信息",
+      "actualData": "主机连接、通知与功能设置；本机显示偏好不会因此自动全部上传"
+    },
+    {
+      "category": "应用信息",
+      "item": "应用运行状态",
+      "actualData": "为可选推送绑定而使用的前后台及连接状态"
+    },
+    {
+      "category": "设备信息",
+      "item": "操作系统信息",
+      "actualData": "平台及系统能力信息，按功能需要或用户主动反馈处理"
+    },
+    {
+      "category": "设备信息",
+      "item": "IP 地址",
+      "actualData": "网络连接、用户选择的主机、中继及系统服务可见的必要 IP 元数据"
+    },
+    {
+      "category": "设备信息",
+      "item": "其他软硬件参数/系统设置",
+      "actualData": "功能适配及用户主动反馈中必要的平台、设备类型、语言或版本信息；不表示收集平台说明列出的全部示例"
+    }
+  ],
+  "interpretation": [
+    "平台数据项为宽泛分类；actualData 说明本应用实际处理范围，不将整段平台示例视为已实现的采集清单。",
+    "第三方与跨境场景为条件性披露：由用户选择的主机、模型、中继、系统服务及主动提交 GitHub 反馈决定，不代表全部数据在每次使用时发送给开发者。",
+    "实际接收方法律主体、部署地区和保留期限尚待按真实服务配置核实；不能以本次标签保存代替这些核验。",
+    "Scan Kit 的系统端传感器处理未作为本应用直接采集硬件传感器数据申报。"
+  ],
+  "verification": {
+    "saveSuccessMessage": "保存成功。",
+    "verifiedAfterReload": true,
+    "saveDraftButtonDisabled": true,
+    "versionStatus": "准备提交",
+    "submittedForReview": false,
+    "screenshot": "docs/evidence/appgallery-2026-11-13/privacy-labels-saved.jpg"
+  }
+}

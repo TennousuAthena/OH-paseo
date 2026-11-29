@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { HuaweiSender, createJwt } from "./huawei.ts";
 import { PushService } from "./service.ts";
+import { EditionSender } from "./editions.ts";
+import { RegisterInput } from "../shared/rpc.ts";
 import type { IncomingHttpHeaders } from "node:http";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -175,4 +177,126 @@ test("missing or malformed credentials fail without exposing key material", () =
   const sender = new HuaweiSender({ accountPath: "/not-present/service-account.json" });
   assert.equal(sender.status().ready, false);
   assert.ok(!sender.status().message.includes("/not-present"));
+});
+
+test("two editions route through separate credentials and keep identical installation IDs isolated", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "harmony-push-editions-"));
+  const paseoAccount = join(directory, "paseo.json");
+  const yunzhiAccount = join(directory, "yunzhi.json");
+  writeFileSync(paseoAccount, JSON.stringify(account), { mode: 0o600 });
+  writeFileSync(
+    yunzhiAccount,
+    JSON.stringify({ ...account, project_id: "654321", sub_account: "yunzhi-test-account" }),
+    { mode: 0o600 },
+  );
+  const captured: {
+    path: string;
+    issuer: string;
+    token: string;
+    title: string;
+    action: string;
+  }[] = [];
+  const http = createServer(async (req, res) => {
+    let data = "";
+    for await (const chunk of req) data += chunk;
+    const body = JSON.parse(data);
+    const jwtPayload = req.headers.authorization!.slice(7).split(".")[1];
+    captured.push({
+      path: req.url!,
+      issuer: JSON.parse(Buffer.from(jwtPayload, "base64url").toString()).iss,
+      token: body.target.token[0],
+      title: body.payload.notification.title,
+      action: body.payload.notification.clickAction.action,
+    });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ code: "80000000" }));
+  });
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert.ok(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}`;
+  const paseo = new HuaweiSender({ accountPath: paseoAccount, endpoint: `${base}/123456` });
+  const yunzhi = new HuaweiSender({
+    edition: "yunzhi",
+    accountPath: yunzhiAccount,
+    endpoint: `${base}/654321`,
+  });
+  const service = new PushService(
+    join(directory, "devices.json"),
+    new EditionSender({ paseo, yunzhi }),
+  );
+  const installationId = randomUUID();
+  const common = { installationId, serverId: "host-1", foreground: false };
+  try {
+    assert.deepEqual(service.status("yunzhi").editions, ["paseo", "yunzhi"]);
+    assert.equal(service.register({ ...common, token: "paseo-token" }).ready, true);
+    assert.equal(
+      service.register({ ...common, edition: "yunzhi", token: "yunzhi-token" }).ready,
+      true,
+    );
+    await service.notify("agent-1", "turn:shared", "completed");
+    assert.deepEqual(captured, [
+      {
+        path: "/123456",
+        issuer: "test-account",
+        token: "paseo-token",
+        title: "Paseo · 任务完成",
+        action: "moe.kiwi.ohpaseo.PUSH_OPEN",
+      },
+      {
+        path: "/654321",
+        issuer: "yunzhi-test-account",
+        token: "yunzhi-token",
+        title: "云智工坊 · 任务完成",
+        action: "moe.kiwi.yunzhiworkshop.PUSH_OPEN",
+      },
+    ]);
+    assert.equal((await service.test(installationId)).ready, true);
+    assert.equal((await service.test(installationId, "yunzhi")).ready, true);
+    assert.equal(captured[3].title, "云智工坊 · 测试通知");
+    service.revoke(installationId, "yunzhi");
+    await service.notify("agent-1", "permission:after-store-revoke", "permission");
+    assert.equal(captured.length, 5);
+    assert.equal(captured[4].token, "paseo-token");
+
+    const message = {
+      edition: "yunzhi" as const,
+      token: "yunzhi-token",
+      serverId: "host-1",
+      agentId: "agent-1",
+      eventId: "mismatch",
+      kind: "completed" as const,
+    };
+    assert.equal(paseo.status("yunzhi").ready, false);
+    assert.equal((await paseo.send(message, new AbortController().signal)).accepted, false);
+    const originalOnly = new EditionSender({ paseo });
+    assert.equal(originalOnly.status("yunzhi").ready, false);
+    assert.equal((await originalOnly.send(message, new AbortController().signal)).accepted, false);
+    assert.equal(captured.length, 5, "unconfigured store never uses original credentials");
+  } finally {
+    service.close();
+    http.closeAllConnections();
+    await new Promise<void>((resolve) => http.close(() => resolve()));
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("client registration accepts only known editions and cannot choose push credentials or actions", () => {
+  const registration = {
+    installationId: randomUUID(),
+    serverId: "host-1",
+    token: "device-token",
+    foreground: false,
+  };
+  assert.equal(RegisterInput.safeParse({ ...registration, edition: "other" }).success, false);
+  assert.deepEqual(
+    RegisterInput.parse({
+      ...registration,
+      edition: "yunzhi",
+      accountPath: "/client-controlled.json",
+      action: "another.application.OPEN",
+    }),
+    { ...registration, edition: "yunzhi" },
+  );
 });

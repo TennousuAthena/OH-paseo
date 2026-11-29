@@ -1,0 +1,30 @@
+{
+  "bundleName": "moe.kiwi.yunzhiworkshop",
+  "status": "release_certificate_and_profile_issued",
+  "algorithm": "EC secp256r1 / SHA256withECDSA",
+  "csr": "certs/yunzhi-release.csr",
+  "csrSha256": "7d8ddeb16798f621e1a3aa355bd5ce04d022a4dc5bb33fa3d960e736f4ee7b08",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6dXh/e8LsthKROobGchnm896cS3U\nKK2k1A9mq+oT1AUIIOJs1QkhQYgiVOIBAjXDb/Bmh+SJIBDG0dF1CTUeZA==\n-----END PUBLIC KEY-----\n",
+  "publicKeyDerBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6dXh/e8LsthKROobGchnm896cS3UKK2k1A9mq+oT1AUIIOJs1QkhQYgiVOIBAjXDb/Bmh+SJIBDG0dF1CTUeZA==",
+  "huaweiReleaseCertificate": "certs/Yunzhi-Workshop-Release-20261114.cer",
+  "certificateMd5": "38:F8:0B:ED:A1:8F:7F:CA:38:59:1B:1E:9A:E9:54:B7",
+  "note": "Huawei release certificate and matching release Profile are issued and active. The private key remains only in the local key store; secrets are not included in this record.",
+  "issuanceAttempt": {
+    "endpoint": "https://connect-api.cloud.huawei.com/api/publish/v3/cert",
+    "certificateType": 2,
+    "httpStatus": 403,
+    "huaweiBusinessCode": null,
+    "certificateReturned": false,
+    "credentialUsed": "Existing project-level HarmonyOS Push service account; no secrets copied",
+    "needed": "Developer-level service-account credential with certificate management permission",
+    "apiDocumentation": "https://developer.huawei.com/consumer/en/doc/doccenter-submission/agc-help-provision-api-apply-cent-0000002236201302",
+    "authorizationDocumentation": "https://developer.huawei.com/consumer/cn/doc/App/agc-help-connect-api-obtain-server-auth-0000002271134661"
+  },
+  "certificateSha256": "BB:C1:C1:91:5E:F8:D8:D8:D6:3A:33:5B:EB:6B:C9:A7:25:A8:28:01:9B:59:90:6B:95:07:19:4E:29:AF:8B:BC",
+  "releaseProfile": "certs/Yunzhi-Workshop-Release-20261114Release.p7b",
+  "releaseProfileName": "Yunzhi-Workshop-Release-20261114",
+  "releaseCertificateName": "Yunzhi-Workshop-Release-20261114",
+  "validFrom": "2026-11-14",
+  "validTo": "2029-11-14",
+  "issuanceMethod": "Huawei AppGallery Connect browser via Computer Use; no provisioning API request"
+}

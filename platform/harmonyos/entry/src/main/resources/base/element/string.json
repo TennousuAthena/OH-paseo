@@ -5,6 +5,7 @@
     { "name": "EntryAbility_desc", "value": "Paseo main ability" },
     { "name": "EntryAbility_label", "value": "Paseo" },
     { "name": "dialog_cancel", "value": "Cancel" },
-    { "name": "dialog_confirm", "value": "Confirm" }
+    { "name": "dialog_confirm", "value": "Confirm" },
+    { "name": "microphone_permission_reason", "value": "Record your voice for dictation and voice mode." }
   ]
 }

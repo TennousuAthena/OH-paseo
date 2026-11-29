@@ -1,15 +1,17 @@
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { common } from '@kit.AbilityKit';
+import { abilityAccessCtrl, common } from '@kit.AbilityKit';
 import { url } from '@kit.ArkTS';
 import { window, promptAction } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { harmonyPush } from '../push/HarmonyPush';
+import { APP_EDITION, APP_NAME } from '../config/AppBrand';
 
 const DOMAIN = 0x0005;
 const TAG = 'OHPaseoClient';
+const APP_ORIGIN = 'paseo://app';
 
 @Entry
 @Component
@@ -22,12 +24,13 @@ struct Paseo {
   private scanning: boolean = false;
   private backPending: boolean = false;
   private externalPending: boolean = false;
+  private microphonePermissionPending: Promise<boolean> | null = null;
   private unsubscribePush: (() => void) | null = null;
   private pushRequests: string[] = [];
   private readonly scannerAvailable: boolean =
     (deviceInfo.deviceType === 'phone' || deviceInfo.deviceType === 'tablet') &&
     canIUse('SystemCapability.Multimedia.Scan.ScanBarcode');
-  private readonly appUrl: string = 'paseo://app/';
+  private readonly appUrl: string = `${APP_ORIGIN}/`;
   @State loadError: string = '';
   @State progress: number = 0;
 
@@ -78,6 +81,32 @@ struct Paseo {
     } catch (_) { return false; }
   }
 
+  private async handleMediaPermission(request: PermissionRequest): Promise<void> {
+    const origin = request.getOrigin();
+    const resources = request.getAccessibleResource();
+    if (APP_EDITION !== 'paseo' || (origin !== APP_ORIGIN && origin !== this.appUrl) ||
+      resources.length !== 1 || resources[0] !== ProtectedResourceType.AUDIO_CAPTURE) {
+      request.deny();
+      return;
+    }
+
+    let granted = false;
+    try {
+      if (this.microphonePermissionPending === null) {
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        this.microphonePermissionPending = abilityAccessCtrl.createAtManager()
+          .requestPermissionsFromUser(context, ['ohos.permission.MICROPHONE'])
+          .then((result) => result.authResults[0] === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED)
+          .finally(() => { this.microphonePermissionPending = null; });
+      }
+      granted = await this.microphonePermissionPending;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'Microphone permission request failed: %{public}d', (error as BusinessError).code);
+    }
+    if (granted) request.grant([ProtectedResourceType.AUDIO_CAPTURE]);
+    else request.deny();
+  }
+
   private confirmWebAction(event: OnConfirmEvent): boolean {
     // ArkWeb has no default confirm UI; ignoring it silently returns false.
     if (!this.isInternalLink(event.url)) {
@@ -86,7 +115,7 @@ struct Paseo {
     }
     try {
       this.getUIContext().showAlertDialog({
-        title: 'Paseo',
+        title: APP_NAME,
         message: event.message,
         primaryButton: {
           value: $r('app.string.dialog_cancel'),
@@ -250,7 +279,7 @@ struct Paseo {
   private interceptScan(request: WebResourceRequest): boolean {
     const target = request.getRequestUrl();
     if (!target.startsWith('paseo://app/__native/scan')) return false;
-    // Only the bundled top-level scan screen can request this narrow capability.
+    // The bundled add-host sheet owns a single pending scan request.
     const match = target.match(/^paseo:\/\/app\/__native\/scan\?id=([a-f0-9-]{36})$/);
     if (request.isMainFrame() && match && this.scannerAvailable && !this.scanning) {
       setTimeout(() => this.scanQr(match[1]), 0);
@@ -261,22 +290,22 @@ struct Paseo {
   private interceptPush(request: WebResourceRequest): boolean {
     const target = request.getRequestUrl();
     if (!target.startsWith('paseo://app/__native/push')) return false;
-    const match = target.match(/^paseo:\/\/app\/__native\/push\?id=([a-f0-9-]{36})&action=(status|enable|takeTap|ackTap)(?:&tap=([a-zA-Z0-9%:_-]{1,260}))?$/);
+    const match = target.match(/^paseo:\/\/app\/__native\/push\?id=([a-f0-9-]{36})&action=(status|enable|takeTap|ackTap)(?:&tap=([a-zA-Z0-9%:_-]{1,260}))?(?:&privacyRevision=([a-f0-9]{64}))?$/);
     if (request.isMainFrame() && match && !this.pushRequests.includes(match[1])) {
       this.pushRequests.push(match[1]);
       if (this.pushRequests.length > 128) this.pushRequests.shift();
-      setTimeout(() => this.handlePush(match[1], match[2], match[3] || ''), 0);
+      setTimeout(() => this.handlePush(match[1], match[2], match[3] || '', match[4] || ''), 0);
     }
     return true;
   }
 
-  private async handlePush(id: string, action: string, tap: string): Promise<void> {
+  private async handlePush(id: string, action: string, tap: string, privacyRevision: string): Promise<void> {
     try {
       const trusted = await this.controller.runJavaScript(`location.protocol === 'paseo:' && location.host === 'app'`);
       if (trusted !== 'true') return;
       let data: string = 'null';
       if (action === 'status') data = JSON.stringify(await harmonyPush.refresh());
-      else if (action === 'enable') data = JSON.stringify(await harmonyPush.enable());
+      else if (action === 'enable') data = JSON.stringify(await harmonyPush.enable(privacyRevision));
       else if (action === 'takeTap') data = JSON.stringify(harmonyPush.takeTap());
       else if (action === 'ackTap') harmonyPush.acknowledge(decodeURIComponent(tap));
       await this.controller.runJavaScript(`if (location.protocol === 'paseo:' && location.host === 'app') {
@@ -293,14 +322,18 @@ struct Paseo {
     } catch (_) { /* Cold-start taps remain queued until the web router is ready. */ }
   }
 
+  private scanDocumentCheck(id: string): string {
+    return `location.protocol === 'paseo:' && location.host === 'app' &&
+      window.__PASEO_HARMONY_SCAN_REQUEST__ === ${JSON.stringify(id)}`;
+  }
+
   private async scanQr(id: string): Promise<void> {
     this.scanning = true;
     let value = '';
     let error = '';
     let cancelled = false;
     try {
-      const trusted = await this.controller.runJavaScript(
-        `location.protocol === 'paseo:' && location.host === 'app' && location.pathname === '/pair-scan'`);
+      const trusted = await this.controller.runJavaScript(this.scanDocumentCheck(id));
       if (trusted !== 'true') return;
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const result = await scanBarcode.startScanForResult(context, {
@@ -317,8 +350,7 @@ struct Paseo {
     // Never expose pairing credentials to a different page or write them to logs.
     const payload = JSON.stringify({ id, value, error, cancelled });
     try {
-      await this.controller.runJavaScript(`if (location.protocol === 'paseo:' && location.host === 'app' &&
-        location.pathname === '/pair-scan') {
+      await this.controller.runJavaScript(`if (${this.scanDocumentCheck(id)}) {
           window.dispatchEvent(new CustomEvent('paseo-scan-result', {detail:${payload}}));
         }`);
     } catch (_) { /* The document may have closed while the scanner was open. */ }
@@ -361,6 +393,9 @@ struct Paseo {
           // User-added LAN hosts can use ws://; the application shell stays bundled.
           .mixedMode(MixedMode.All)
           .multiWindowAccess(true)
+          .onPermissionRequest((event) => {
+            if (event) this.handleMediaPermission(event.request);
+          })
           .onConfirm((event) => this.confirmWebAction(event))
           .onWindowNew((event) => {
             // Reject the child WebView explicitly so window.open cannot hang ArkWeb.
@@ -381,7 +416,7 @@ struct Paseo {
           .onErrorReceive((event) => {
             if (event?.request.isMainFrame()) {
               this.clearLoadTimer();
-              this.loadError = `无法加载 Paseo（${event.error.getErrorCode()}）。请重试或重新安装应用。`;
+              this.loadError = `无法加载 ${APP_NAME}（${event.error.getErrorCode()}）。请重试或重新安装应用。`;
               hilog.warn(DOMAIN, TAG, 'Main frame load failed: %{public}d', event.error.getErrorCode());
             }
           })

@@ -1,6 +1,5 @@
 diff --git a/packages/app/src/notification-open/source.web.test.ts b/packages/app/src/notification-open/source.web.test.ts
 new file mode 100644
-index 000000000..4f97f442e
 --- /dev/null
 +++ b/packages/app/src/notification-open/source.web.test.ts
 @@ -0,0 +1,92 @@
@@ -97,7 +96,6 @@ index 000000000..4f97f442e
 +  expect(harmonyRequest).not.toHaveBeenCalled();
 +});
 diff --git a/packages/app/src/notification-open/source.web.ts b/packages/app/src/notification-open/source.web.ts
-index 31b9aef06..74d762dfd 100644
 --- a/packages/app/src/notification-open/source.web.ts
 +++ b/packages/app/src/notification-open/source.web.ts
 @@ -1,6 +1,11 @@
@@ -112,7 +110,7 @@ index 31b9aef06..74d762dfd 100644
  
  export function createNotificationOpenSource(): NotificationOpenSource {
    let nextId = 0;
-@@ -13,11 +18,26 @@ export function createNotificationOpenSource(): NotificationOpenSource {
+@@ -13,11 +18,26 @@
          onTap({ id: `web:${++nextId}`, data: event.detail?.data });
        }
        window.addEventListener(WEB_NOTIFICATION_CLICK_EVENT, receive);
@@ -135,16 +133,15 @@ index 31b9aef06..74d762dfd 100644
      async takeLaunchTap() {
 -      return null;
 +      return takeHarmonyTap().catch(() => null);
-+    },
-+    acknowledge(tap) {
-+      if (tap.id.startsWith("harmony:")) void harmonyRequest("ackTap", tap.id).catch(() => {});
      },
 -    acknowledge() {},
++    acknowledge(tap) {
++      if (tap.id.startsWith("harmony:")) void harmonyRequest("ackTap", tap.id).catch(() => {});
++    },
    };
  }
 diff --git a/packages/app/src/push-notifications/harmony-bridge.ts b/packages/app/src/push-notifications/harmony-bridge.ts
 new file mode 100644
-index 000000000..667ae8572
 --- /dev/null
 +++ b/packages/app/src/push-notifications/harmony-bridge.ts
 @@ -0,0 +1,61 @@
@@ -211,7 +208,6 @@ index 000000000..667ae8572
 +}
 diff --git a/packages/app/src/push-notifications/harmony-settings.tsx b/packages/app/src/push-notifications/harmony-settings.tsx
 new file mode 100644
-index 000000000..e5b38d426
 --- /dev/null
 +++ b/packages/app/src/push-notifications/harmony-settings.tsx
 @@ -0,0 +1,144 @@
@@ -361,7 +357,6 @@ index 000000000..e5b38d426
 +}
 diff --git a/packages/app/src/push-notifications/harmony-subscriptions.test.ts b/packages/app/src/push-notifications/harmony-subscriptions.test.ts
 new file mode 100644
-index 000000000..f5a8fd0df
 --- /dev/null
 +++ b/packages/app/src/push-notifications/harmony-subscriptions.test.ts
 @@ -0,0 +1,174 @@
@@ -541,7 +536,6 @@ index 000000000..f5a8fd0df
 +});
 diff --git a/packages/app/src/push-notifications/harmony-subscriptions.ts b/packages/app/src/push-notifications/harmony-subscriptions.ts
 new file mode 100644
-index 000000000..3c8057f8d
 --- /dev/null
 +++ b/packages/app/src/push-notifications/harmony-subscriptions.ts
 @@ -0,0 +1,194 @@
@@ -740,7 +734,6 @@ index 000000000..3c8057f8d
 +  return "华为已接受测试通知，请检查通知中心；实际送达以设备显示为准。";
 +}
 diff --git a/packages/app/src/push-notifications/index.web.ts b/packages/app/src/push-notifications/index.web.ts
-index 9aebb187d..b9ab746d7 100644
 --- a/packages/app/src/push-notifications/index.web.ts
 +++ b/packages/app/src/push-notifications/index.web.ts
 @@ -1,9 +1,11 @@
@@ -760,10 +753,9 @@ index 9aebb187d..b9ab746d7 100644
 +  if (isHarmonyApp) await revokeHarmonySubscription(input);
  }
 diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
-index 6828d6e3a..ef826638e 100644
 --- a/packages/app/src/screens/settings-screen.tsx
 +++ b/packages/app/src/screens/settings-screen.tsx
-@@ -89,6 +89,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
+@@ -82,6 +82,7 @@
  import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
  import { DesktopPermissionsSection } from "@/desktop/components/desktop-permissions-section";
  import { DesktopNotificationsSection } from "@/desktop/components/desktop-notifications-section";
@@ -771,7 +763,7 @@ index 6828d6e3a..ef826638e 100644
  import { BrowserDataSection } from "@/desktop/browser/settings/browser-data-section";
  import { IntegrationsSection } from "@/desktop/components/integrations-section";
  import { isElectronRuntime } from "@/desktop/host";
-@@ -147,7 +148,7 @@ import {
+@@ -143,7 +144,7 @@
    useSettingsSidebarScroll,
  } from "@/navigation/settings-presentation";
  import { returnFromSettings, type SettingsView } from "@/navigation/settings-navigation";
@@ -780,7 +772,7 @@ index 6828d6e3a..ef826638e 100644
  import { useOpenOnboarding } from "@/onboarding";
  
  // ---------------------------------------------------------------------------
-@@ -219,7 +220,7 @@ const SIDEBAR_SECTION_ITEMS: SidebarSectionItem[] = [
+@@ -216,7 +217,7 @@
      labelKey: "settings.sections.notifications",
      icon: Bell,
      desktopOnly: true,
@@ -789,10 +781,10 @@ index 6828d6e3a..ef826638e 100644
    },
    {
      id: "permissions",
-@@ -233,6 +234,7 @@ const SIDEBAR_SECTION_ITEMS: SidebarSectionItem[] = [
- ];
- 
- function isSectionAvailable(item: SidebarSectionItem, isDesktopApp: boolean): boolean {
+@@ -235,6 +236,7 @@
+   hardwareKeyboardPresent: boolean,
+ ): boolean {
+   if (item.hardwareKeyboardOnly && !hardwareKeyboardPresent) return false;
 +  if (item.id === "notifications" && isHarmonyApp) return true;
    return (!item.desktopOnly || isDesktopApp) && (!item.webOnly || isWeb);
  }

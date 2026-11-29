@@ -1,14 +1,13 @@
 diff --git a/packages/app/src/components/harmonyos-navigation.test.tsx b/packages/app/src/components/harmonyos-navigation.test.tsx
 new file mode 100644
-index 000000000..eb5139580
 --- /dev/null
 +++ b/packages/app/src/components/harmonyos-navigation.test.tsx
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,122 @@
 +// @vitest-environment jsdom
 +import { act, render, renderHook } from "@testing-library/react";
 +import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 +import { HarmonyNavigation } from "./harmonyos-navigation";
-+import { useWebOverlayRegistration } from "@/lib/overlay-root";
++import { useOverlayRegistration } from "@/keyboard";
 +import { subscribeHarmonyBack } from "@/utils/harmonyos-back";
 +
 +const nav = vi.hoisted(() => ({
@@ -72,8 +71,9 @@ index 000000000..eb5139580
 +    const scope = document.createElement("div");
 +    document.body.append(scope);
 +    const overlay = renderHook(() =>
-+      useWebOverlayRegistration({
++      useOverlayRegistration({
 +        active: true,
++        keys: ["Escape"],
 +        layer: 20,
 +        onKeyDown: () => {
 +          close();
@@ -127,19 +127,15 @@ index 000000000..eb5139580
 +});
 diff --git a/packages/app/src/components/harmonyos-navigation.tsx b/packages/app/src/components/harmonyos-navigation.tsx
 new file mode 100644
-index 000000000..4fe15c9b9
 --- /dev/null
 +++ b/packages/app/src/components/harmonyos-navigation.tsx
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,46 @@
 +import { useEffect } from "react";
 +import { usePathname, useRouter } from "expo-router";
 +import { isHarmonyApp } from "@/constants/platform";
 +import { useIsCompactFormFactor } from "@/constants/layout";
-+import {
-+  dispatchTopWebOverlayKeyDown,
-+  hasActiveWebOverlay,
-+  hasOpenDomPopover,
-+} from "@/lib/overlay-root";
++import { dispatchTopOverlayKeyDown, hasActiveOverlay } from "@/keyboard";
++import { hasOpenDomPopover } from "@/keyboard/internal/dom-popover";
 +import { usePanelStore } from "@/stores/panel-store";
 +import { dispatchHarmonyBack } from "@/utils/harmonyos-back";
 +
@@ -157,10 +153,8 @@ index 000000000..4fe15c9b9
 +        popovers[popovers.length - 1]?.hidePopover();
 +        return;
 +      }
-+      if (hasActiveWebOverlay()) {
-+        dispatchTopWebOverlayKeyDown(
-+          new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
-+        );
++      if (hasActiveOverlay()) {
++        dispatchTopOverlayKeyDown(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
 +        return;
 +      }
 +      if (dispatchHarmonyBack()) return;
@@ -173,9 +167,8 @@ index 000000000..4fe15c9b9
 +        router.back();
 +        return;
 +      }
-+      // Cold settings/scanner deep links have no earlier history entry.
-+      if (pathname.startsWith("/settings") || pathname === "/pair-scan")
-+        router.replace("/open-project");
++      // Cold settings deep links have no earlier history entry.
++      if (pathname.startsWith("/settings")) router.replace("/open-project");
 +      // At an application root, consume Back; Home remains the way to leave.
 +    };
 +    window.addEventListener("paseo-system-back", back);

@@ -1,0 +1,44 @@
+{
+  "status": "saved_in_version_draft_not_submitted",
+  "verifiedAt": "2026-11-13",
+  "applicationName": "云智工坊",
+  "ratings": { "china": "8+", "brazil": "10+", "otherRegions": "7+" },
+  "exclusivelyForChildren": false,
+  "answers": [
+    { "question": 1, "topic": "暴力内容", "answer": false },
+    { "question": 6, "topic": "恐怖内容", "answer": false },
+    { "question": 9, "topic": "性内容", "answer": false },
+    { "question": 13, "topic": "不良用语", "answer": false },
+    { "question": 17, "topic": "年龄限制商品或活动", "answer": false },
+    { "question": 25, "topic": "赌博机制", "answer": false },
+    { "question": 30, "topic": "宣扬恐怖主义", "answer": false },
+    {
+      "question": 31,
+      "topic": "用户生成内容或社交",
+      "answer": true,
+      "reason": "用户可输入提示词、代码和附件；不因无公开社区而否认用户内容"
+    },
+    { "question": 32, "topic": "以公众社区为主要用途", "answer": false },
+    { "question": 33, "topic": "约会", "answer": false },
+    { "question": 34, "topic": "向陌生人分享裸露内容", "answer": false },
+    { "question": 35, "topic": "向陌生人分享真实暴力内容", "answer": false },
+    { "question": 36, "topic": "分享实际位置", "answer": false },
+    { "question": 37, "topic": "收集账号或其他个人信息", "answer": true },
+    { "question": 38, "topic": "地理定位", "answer": false },
+    { "question": 39, "topic": "应用内支付", "answer": false },
+    {
+      "question": 40,
+      "topic": "不受限制的应用内浏览器",
+      "answer": false,
+      "reason": "HarmonyOS 使用普通 Web 客户端的不可用占位；外链交由系统浏览器，未使用 Electron webview"
+    },
+    { "question": 41, "topic": "专用于金融服务", "answer": false }
+  ],
+  "verification": {
+    "questionnaireCompleted": true,
+    "ratingDialogResultConfirmed": true,
+    "verifiedAfterVersionDraftReload": true,
+    "screenshot": "docs/evidence/appgallery-2026-11-13/age-rating-saved.jpg",
+    "note": "仅完成内容分级问卷及其结果保存；没有点击版本页面的提交审核。"
+  }
+}

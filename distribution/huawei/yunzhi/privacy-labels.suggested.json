@@ -1,0 +1,222 @@
+{
+  "status": "source_analysis_with_saved_portal_mapping",
+  "application": {
+    "name": "云智工坊",
+    "bundleName": "moe.kiwi.yunzhiworkshop",
+    "developerName": "李卓远",
+    "policyUpdatedAt": "2026-11-13",
+    "policyEffectiveAt": "2026-11-13",
+    "policyLocalFile": "distribution/huawei/yunzhi/privacy-policy.html",
+    "policyHostedUrl": null,
+    "publicSupportUrl": "https://github.com/TennousuAthena/OH-paseo/issues",
+    "privatePrivacyContact": null,
+    "supportEmail": null,
+    "filingNumber": null,
+    "filingStatus": "approved_app_filing_number_pending_verification",
+    "filingStatusConfirmedAt": "2026-11-20"
+  },
+  "instructions": [
+    "以下保留源码数据流分析；2026-11-13 已完成控制台类别映射并保存版本草稿，准确平台类别见 privacy-labels.portal.json，尚未提交审核。",
+    "storeCategoryId、接收方法律主体、第三方数据地区等未知项保持null；需根据控制台字段定义和真实资料完成。",
+    "应区分仅设备本地处理、发送到用户自行选择的主机、第三方系统服务处理与开发者实际接收的信息。不能笼统选择不处理任何数据。",
+    "不要把Android HMS Core SDK的传感器或网络采集清单直接套用到HarmonyOS系统Kit。",
+    "公开Issues不是私密通道，不得以私人主机配对凭据充当审核演示账号。"
+  ],
+  "productFacts": {
+    "requiresCloudWorkshopAccount": false,
+    "developerHostedCodeOrConversationStorage": false,
+    "advertisingSdkIntegrated": false,
+    "crossAppAdvertisingTracking": false,
+    "automaticDeveloperAnalyticsUploadFound": false,
+    "userChoosesHostAndModelProvider": true,
+    "allConnectionsUseTls": false,
+    "crossBorderProcessingPossible": true,
+    "uniformDataStorageCountry": null,
+    "thirdPartyProviderRetentionDays": null,
+    "privateRequestChannelReady": null
+  },
+  "dataSuggestions": [
+    {
+      "label": "主机连接与配对信息",
+      "storeCategoryId": null,
+      "types": [
+        "主机地址和端口",
+        "主机名称和标识",
+        "连接方式",
+        "主机公钥",
+        "配对信息",
+        "用户主动输入的访问密码",
+        "随机客户端标识"
+      ],
+      "purpose": "添加、认证、连接及恢复用户选择的开发主机",
+      "trigger": "用户添加或配对主机，以及后续连接和重连",
+      "processingLocations": ["应用本地存储", "用户选择的主机", "所选中继的必要连接处理"],
+      "developerReceivesByDefault": false,
+      "linkedToAppInstallationOrHost": true,
+      "advertisingOrTrackingUse": false,
+      "retention": "本机配置保留至用户删除或系统清理；主机和中继的期限依实际配置",
+      "deletion": "移除主机配置或清理应用数据；远端数据由主机管理员管理"
+    },
+    {
+      "label": "用户内容与开发数据",
+      "storeCategoryId": null,
+      "types": [
+        "提示词及回复",
+        "代码和文件内容",
+        "文件路径",
+        "终端输入输出",
+        "工作区和任务信息",
+        "用户选定的图片或附件"
+      ],
+      "purpose": "远程执行和展示用户发起的开发任务",
+      "trigger": "用户使用会话、文件、终端及附件功能",
+      "processingLocations": ["应用本地缓存和草稿", "用户选择的主机", "主机配置的代理或模型服务"],
+      "developerReceivesByDefault": false,
+      "linkedToAppInstallationOrHost": true,
+      "advertisingOrTrackingUse": false,
+      "retention": "本地功能需要期间；远端依用户主机和模型服务配置",
+      "deletion": "清理本机草稿/附件/应用数据；远端项目、会话和服务数据单独删除"
+    },
+    {
+      "label": "本机设置与功能状态",
+      "storeCategoryId": null,
+      "types": ["界面偏好", "工作区布局", "草稿", "缓存目录", "通知设置", "设备类型和系统能力"],
+      "purpose": "保存使用状态并适配设备",
+      "trigger": "用户使用或设置功能",
+      "processingLocations": ["设备本地"],
+      "developerReceivesByDefault": false,
+      "linkedToAppInstallationOrHost": true,
+      "advertisingOrTrackingUse": false,
+      "retention": "相关功能需要期间，至用户清理或缓存管理移除",
+      "deletion": "修改设置或通过系统清理应用数据"
+    },
+    {
+      "label": "中继网络元数据",
+      "storeCategoryId": null,
+      "types": ["IP地址", "连接时间", "消息大小", "会话标识", "端到端加密载荷"],
+      "purpose": "为用户选择的客户端与主机转发连接",
+      "trigger": "用户选择中继连接",
+      "processingLocations": ["配对信息指定的中继，默认relay.paseo.sh:443"],
+      "developerReceivesByDefault": false,
+      "recipientLegalEntity": null,
+      "processingCountry": null,
+      "retention": null,
+      "source": "https://paseo.sh/docs/security"
+    },
+    {
+      "label": "可选推送绑定及消息",
+      "storeCategoryId": null,
+      "types": [
+        "随机安装标识",
+        "Push Token",
+        "应用前后台状态",
+        "主机/会话/事件标识",
+        "通用通知文案"
+      ],
+      "purpose": "发送任务完成和待确认提醒，减少前台重复通知，定位通知点击目标",
+      "trigger": "用户同意隐私政策并主动开启相应主机通知",
+      "processingLocations": ["设备本地", "用户主机上的harmonyos-push插件", "华为Push Kit"],
+      "developerReceivesByDefault": false,
+      "linkedToAppInstallationOrHost": true,
+      "advertisingOrTrackingUse": false,
+      "includesPromptCodePathOrReply": false,
+      "hostLeaseHours": 48,
+      "retention": "主机绑定48小时未续期失效，在后续设备存储写入时清理；华为期限见服务清单",
+      "deletion": "关闭通知注销；离线时待重连或租约失效；华为保留按其官方说明"
+    },
+    {
+      "label": "用户主动提交的反馈和诊断",
+      "storeCategoryId": null,
+      "types": [
+        "公开GitHub账号信息",
+        "用户提交的问题与附件",
+        "用户选择分享的应用版本/平台/主机名称/连接状态/错误信息"
+      ],
+      "purpose": "回答咨询和排查用户报告的问题",
+      "trigger": "用户主动复制或发布反馈",
+      "processingLocations": ["设备本地生成报告", "用户提交后的GitHub公开Issue及开发者可见界面"],
+      "developerReceivesByDefault": false,
+      "developerReceivesWhenSubmitted": true,
+      "publicSubmission": true,
+      "retention": "公开Issue及附件依GitHub政策及用户操作；开发者收到的请求按处理需要及适用义务管理",
+      "deletion": "用户可管理自己的GitHub内容，或提出不含敏感材料的隐私请求",
+      "source": "https://docs.github.com/zh/site-policy/privacy-policies/github-general-privacy-statement"
+    }
+  ],
+  "systemServices": [
+    {
+      "name": "HarmonyOS Scan Kit",
+      "provider": "华为",
+      "providerLegalEntity": null,
+      "integration": "系统Kit，不是Android HMS Core SDK",
+      "purpose": "用户主动扫码或选择图库二维码以配对主机",
+      "types": [
+        "用户选取或相机扫码图像",
+        "加速度传感器信息",
+        "光照传感器信息",
+        "向本应用返回的二维码配对文本"
+      ],
+      "kitStoresScannedImagesOrSensorData": false,
+      "kitProcessing": "设备端",
+      "appStoresDecodedPairingInformation": true,
+      "source": "https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/scan-personal-data"
+    },
+    {
+      "name": "HarmonyOS Push Kit",
+      "provider": "华为",
+      "providerLegalEntity": null,
+      "integration": "系统Kit和用户主机直连华为V3推送接口",
+      "purpose": "可选任务通知",
+      "types": ["Push Token", "应用基本信息", "AAID", "应用消息"],
+      "activation": "同意隐私政策后，按用户选择开启通知",
+      "retentionFromOfficialDocumentation": {
+        "pushTokenMaxDays": 15,
+        "appInformationMaxMonths": 6,
+        "messageMaxDays": 15,
+        "aaidStored": false
+      },
+      "processingCountry": null,
+      "source": "https://developer.huawei.com/consumer/cn/doc/harmonyOS-Guides/push-personal-data"
+    },
+    {
+      "name": "HarmonyOS ArkWeb、ArkData及系统界面能力",
+      "provider": "华为",
+      "providerLegalEntity": null,
+      "purpose": "显示内置应用界面、本地存储、系统权限与外链交互",
+      "integration": "随系统提供的能力",
+      "source": "https://consumer.huawei.com/cn/privacy/privacy-policy/"
+    }
+  ],
+  "permissionsAndUserActions": {
+    "declaredNativePermissions": [
+      {
+        "name": "ohos.permission.INTERNET",
+        "purpose": "连接用户主机及用户选择的联网服务"
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO",
+        "purpose": "网络状态与连接管理"
+      }
+    ],
+    "runtimeNotificationChoice": "用户主动开启通知时申请，拒绝不影响其他开发功能",
+    "systemScanCameraAndAlbum": "由用户主动唤起系统扫码并选择相机或图库内容，无应用级批量读取相册声明",
+    "clipboardAndAttachment": "由用户复制、粘贴或选取操作触发",
+    "declaredNativeMicrophonePermission": false,
+    "declaredNativeLocationPermission": false,
+    "declaredNativeContactsPermission": false,
+    "declaredNativeSmsOrCallLogPermission": false
+  },
+  "preSubmissionChecks": {
+    "notificationConsentBeforePushKitCallsCodeTestsPassed": true,
+    "policyVersionChangeRequiresConsentAgainCodeTestsPassed": true,
+    "notificationConsentFlowOnDeviceVerified": null,
+    "offlinePolicyAvailableInAppVerified": null,
+    "hostedPolicyUrlAccessibleVerified": null,
+    "storePrivacyFormCategoryMappingVerified": true,
+    "huaweiCloudDeliveryVerified": false,
+    "privatePrivacyRequestChannelVerified": null,
+    "reviewDemoHostReady": null,
+    "storePrivacyLabelsSavedInDraft": true
+  },
+  "portalMappingFile": "distribution/huawei/yunzhi/privacy-labels.portal.json"
+}

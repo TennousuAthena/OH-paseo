@@ -4,6 +4,12 @@ Paseo is a mobile app for monitoring and controlling your local AI coding agents
 
 **Supported agents:** Claude Code, Codex, GitHub Copilot, OpenCode, Pi, Antigravity, and Muse Code.
 
+## 鸿蒙真机开发
+
+接手真机后，先记录这台设备「充电时保持唤醒」（部分系统显示为「充电时不锁屏」）的原值，再开启该选项并回读确认，然后开始安装和调试。使用无线 HDC 时也要确认设备已接有线电源。每台设备分别记录。接管后让设备静置超过原休眠时长，确认屏幕持续亮起且系统记录的最近熄屏时间没有变化。开发、测试完成或提前结束时，恢复进入本轮调试前的原值并核实，再断开设备。期间保留设备原有的密码及电池供电时的锁屏策略。
+
+本项目一键命令为 `sh scripts/harmonyos-charging-awake.sh run <HDC目标>`，调试期间保持运行。脚本接电时获取系统屏幕唤醒锁，`status` 显示供电来源、唤醒锁、实际屏幕状态和原休眠时间。拔线、调试失联或执行 `stop` 时，设备释放本次获取的锁。结束后核对唤醒锁与原休眠时间。
+
 ## Repository map
 
 This is an npm workspace monorepo:
@@ -59,6 +65,9 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [docs/testing.md](docs/testing.md)                                   | TDD workflow, determinism, real dependencies over mocks, test organization                                                     |
 | [docs/qa.md](docs/qa.md)                                             | QA evidence bar for pull requests — platform matrix, version drift, performance, UI proof                                      |
 | [docs/paseo-0.15-validation.md](docs/paseo-0.15-validation.md)       | HarmonyOS 0.15 series baselines, build artifacts, and verified device installation scopes                                      |
+| [docs/branding.md](docs/branding.md)                                 | HarmonyOS original and store edition identities, visible branding, attribution, and icon sources                               |
+| [docs/appgallery.md](docs/appgallery.md)                             | Huawei store draft status, submission materials, verified saved fields, and outstanding release requirements                   |
+| [docs/harmonyos-voice.md](docs/harmonyos-voice.md) | HarmonyOS speech APIs, on-device dictation and read-aloud, and realtime voice validation |
 | [docs/mobile-testing.md](docs/mobile-testing.md)                     | Maestro and mobile test workflows                                                                                              |
 | [docs/mobile-panels.md](docs/mobile-panels.md)                       | Compact left/center/right panel ownership, worklet motion, gesture revisions, and Fabric constraints                           |
 | [docs/explorer-sidebar.md](docs/explorer-sidebar.md)                 | Explorer sidebar, side-pane, and compact workspace sheet host contracts, lifecycle, placement, routing preferences             |

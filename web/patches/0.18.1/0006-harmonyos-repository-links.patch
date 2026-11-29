@@ -1,0 +1,94 @@
+diff --git a/packages/app/src/components/community-links.tsx b/packages/app/src/components/community-links.tsx
+index 1c177da..a9d3dcc 100644
+--- a/packages/app/src/components/community-links.tsx
++++ b/packages/app/src/components/community-links.tsx
+@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
+ import { GitHubIcon } from "@/components/icons/github-icon";
+ import { DiscordIcon } from "@/components/icons/discord-icon";
+ import { openExternalUrl } from "@/utils/open-external-url";
++import { HARMONYOS_REPOSITORY_URL } from "@/constants/harmonyos";
+ 
+ const renderGitHubIcon = (color: string) => <GitHubIcon color={color} size={14} />;
+ const renderDiscordIcon = (color: string) => <DiscordIcon color={color} size={14} />;
+@@ -23,6 +24,10 @@ export function CommunityLinks() {
+     void openExternalUrl("https://discord.gg/jz8T2uahpH");
+   }, []);
+ 
++  const handleOpenHarmonyOS = useCallback(() => {
++    void openExternalUrl(HARMONYOS_REPOSITORY_URL);
++  }, []);
++
+   return (
+     <View style={styles.row}>
+       <Button
+@@ -49,6 +54,14 @@ export function CommunityLinks() {
+       >
+         Community
+       </Button>
++      <Button
++        variant="ghost"
++        leftIcon={renderGitHubIcon}
++        onPress={handleOpenHarmonyOS}
++        testID="community-links-harmonyos"
++      >
++        Paseo for HarmonyOS
++      </Button>
+     </View>
+   );
+ }
+@@ -59,6 +72,7 @@ const styles = StyleSheet.create(() => ({
+     // Shrinks and wraps rather than running off a narrow phone screen.
+     flexShrink: 1,
+     flexWrap: "wrap",
++    maxWidth: "100%",
+     justifyContent: "center",
+     alignItems: "center",
+     gap: 0,
+diff --git a/packages/app/src/constants/harmonyos.ts b/packages/app/src/constants/harmonyos.ts
+new file mode 100644
+index 0000000..95f53e9
+--- /dev/null
++++ b/packages/app/src/constants/harmonyos.ts
+@@ -0,0 +1 @@
++export const HARMONYOS_REPOSITORY_URL = "https://github.com/TennousuAthena/OH-paseo";
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index cb685e3..0a1770a 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -71,6 +71,8 @@ import { EditorSection } from "@/screens/settings/editor-section";
+ import { FilesSection } from "@/screens/settings/files-section";
+ import { Button } from "@/components/ui/button";
+ import { CommunityLinks } from "@/components/community-links";
++import { HARMONYOS_REPOSITORY_URL } from "@/constants/harmonyos";
++import { openExternalUrl } from "@/utils/open-external-url";
+ import { SegmentedControl } from "@/components/ui/segmented-control";
+ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+ import { DesktopPermissionsSection } from "@/desktop/components/desktop-permissions-section";
+@@ -430,6 +432,9 @@ interface AboutSectionProps {
+ 
+ function AboutSection({ appVersionText, isDesktopApp, diagnostics }: AboutSectionProps) {
+   const { t } = useTranslation();
++  const handleOpenHarmonyOS = useCallback(() => {
++    void openExternalUrl(HARMONYOS_REPOSITORY_URL);
++  }, []);
+   return (
+     <>
+       <SettingsSection title={t("settings.about.title")}>
+@@ -442,6 +447,17 @@ function AboutSection({ appVersionText, isDesktopApp, diagnostics }: AboutSectio
+             <Text style={styles.aboutValue}>{appVersionText}</Text>
+           </View>
+           <WhatsNewRow />
++          <Pressable
++            style={[settingsStyles.row, settingsStyles.rowBorder]}
++            onPress={handleOpenHarmonyOS}
++            accessibilityRole="link"
++            testID="about-harmonyos-repository"
++          >
++            <View style={settingsStyles.rowContent}>
++              <Text style={settingsStyles.rowTitle}>Paseo for HarmonyOS</Text>
++              <Text style={settingsStyles.rowHint}>{HARMONYOS_REPOSITORY_URL}</Text>
++            </View>
++          </Pressable>
+           {isDesktopApp ? <DesktopAppUpdateRow /> : null}
+         </View>
+       </SettingsSection>

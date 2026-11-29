@@ -1,12 +1,124 @@
 # OH-Paseo 交接文档
 
-## 当前交接（2026-11-13）
+## 当前交接（2026-11-28）
 
-鸿蒙适配基线已跟进官方 **Paseo v0.15.4**，固定提交 `1c00b365c9e0b74c1580eba33d905d693125ae21`，HAP 版本 `0.15.4 / 1000010`。调试包和未签名 release 包已构建，平板与 MateBook Pro 均已原位升级并通过核心端到端测试；安装证据、模型测试边界和清理结果见 [0.15 系列记录](paseo-0.15-validation.md)。电脑本次地址为 `192.168.2.120:40679`；手机最后确认安装的仍是 0.15.2。用户已授权发布 `harmonyos-v0.15.4`，公开附件与校验信息见 [发布产物](paseo-0.15-validation.md#0154-公开发布产物)。
+原名称版的构建目标是官方 [Paseo v0.18.1](https://github.com/getpaseo/paseo/releases/tag/v0.18.1)，提交 `57bdc689cc2db3b310e3588cf535137114a317d4`，包名 `moe.kiwi.ohpaseo`，目标版本码 `1000013`。原版单独使用 `runtime/verified-paseo-0.18.1`。工坊继续使用原来的 0.16.2 快照。[构建入口](../README.harmonyos.md)
 
-本次 App Web、client、protocol、plugin 实现源码均未变，8 个鸿蒙补丁原样可用，补丁涉及的 28 个源码文件与 0.15.2 相同。已运行更新的 Claude 模型定向测试（105 项）及必要类型、lint 和构建检查，随后按用户要求完成平板及电脑核心端到端验证，没有重复扫码、横竖屏和系统返回专项回归。本轮设备测试未发现需要修改产品代码的问题；临时环境已清理，两台设备均已回到各自原工作区。
+- 从 GitHub 官方发行页取得完整源码归档，核对提交和官方 Git 树的 8,014 个文件 SHA 后生成独立快照。12 个补丁顺序应用及重复检查通过，5 个使用 0.18.1 专属版本，涉及 45 个 TypeScript 文件。
+- 使用本机已有的 Vitest 单独执行 4 份目标源码测试。连接地址解析 27 项、扫码状态 6 项、推送订阅 10 项、通知点击 3 项，均通过。用上游 lint 配置检查 45 个改动的 TS/TSX 文件，0 错误、0 警告。应用工作区完整类型检查通过。
+- [已签名的调试 HAP](../artifacts/OH-Paseo-0.18.1-universal-debug.hap) 为 `0.18.1 / 1000013`，SHA-256 `c04d056e2575dadbb213d063e80ab409a35b45fc99bf2078393e0487d6a30d48`。完整离线 `npm ci` 缺少缓存，从锁文件及哈希恢复了前端构建依赖，执行上游 postinstall 后导出 ArkWeb 网页。编译并签包前先清理模块，消除早期 OpenHarmony 构建留下的 `rpcid.sc` 和 DevEco 的 `00401004` 错误。
 
-`runtime/verified-paseo` 现在是独立安装依赖的 0.15.4，0.15.2 完整快照保留在 `runtime/verified-paseo-0.15.2`。可选推送插件开发 SDK 同步至 0.15.4，兼容范围仍为 0.13–0.15；其生命周期实现未变。正式 daemon 和 AGC 签名配置本轮未更改。新增模型目录依赖主机端升级，具体条件见验证记录。
+### 共享模拟器
+
+DevEco Studio 设备管理器使用默认实例目录 `~/.Huawei/Emulator/deployed` 和默认镜像目录 `~/Library/Huawei/Sdk`。各实例使用已安装的 HarmonyOS 7.0.0.107 SP8、API 26 arm64 系统镜像，可在其他项目中直接选择。华为镜像目录域名 `devecostudio-drcn.deveco.dbankcloud.com` 解析失败，官方安装流程在查询手机、平板和二合一镜像元数据时中止。本轮冷启动与应用测试使用已有默认镜像。
+
+| 类型 | 实例名称 | 本地系统冷启动 |
+| --- | --- | --- |
+| 手机 | Mate 90 Pro API 26、Pura 90 API 26、nova 16 API 26、Mate X7 API 26 | 4 台确认完成 |
+| 平板 | MatePad Pro 13 API 26、MatePad Air 12 API 26 | 2 台确认完成 |
+| 二合一 | MateBook Pro API 26、MateBook Fold API 26 | 2 台确认完成 |
+
+逐台读取 `Log/qemu.log` 的 `guest os boot completed` 确认系统启动。应用部署使用 DevEco 的原版工程运行入口。
+
+| 实例 | Paseo 0.18.1 验证 |
+| --- | --- |
+| MatePad Air 12 API 26 | DevEco 确认安装并启动 `moe.kiwi.ohpaseo` |
+| Mate 90 Pro API 26 | DevEco 确认安装启动，ArkWeb 调试目标回读到 `paseo://app/welcome` |
+| Pura 90 API 26 | DevEco 确认安装启动并转发 ArkWeb 调试端口 |
+| nova 16 API 26 | DevEco 确认安装启动并转发 ArkWeb 调试端口 |
+| Mate X7 API 26 | DevEco 确认安装启动并转发 ArkWeb 调试端口 |
+| MatePad Pro 13 API 26 | DevEco 确认安装启动并转发 ArkWeb 调试端口 |
+| MateBook Pro API 26 | 首次启动返回 `00402027`，模拟器进入桌面后重试成功，并转发 ArkWeb 调试端口 |
+| MateBook Fold API 26 | 首次启动返回 `00402027`，模拟器进入桌面后重试成功，并转发 ArkWeb 调试端口 |
+
+### 端到端测试
+
+本轮逐台运行。使用 HDC 为客户端转发本机隔离测试 daemon，客户端和 daemon 均为 0.18.1。测试在独立的 `emulator-check` 仓库与 `HarmonyOS E2E` 工作区完成。
+
+| 实例 | 直连和工作区 | 文件预览与 Git 差异 | 重新加载 |
+| --- | --- | --- | --- |
+| Mate 90 Pro API 26 | 界面直连成功，打开测试工作区 | README 预览显示 `PASEO-ARKWEB-1128`。Changes 渲染已修改的 README 与新增的 `e2e-marker.txt`，共 +3 / −0 | 重新加载 ArkWeb 后恢复同一工作区 |
+| MatePad Pro 13 API 26 | 界面直连成功，平板横屏显示宽屏工作区 | README 预览显示同一标记。Changes 列出两处变更，中央 diff 显示修改内容与新增文件正文 | 重新加载后恢复工作区，重新打开侧栏后 Files 和 Changes 均可操作 |
+| MateBook Pro API 26 | 桌面窗口直连成功，打开测试工作区 | README 预览显示同一标记。Changes 中的两个文件及正文均已核对 | 重新加载后恢复同一工作区及侧栏 |
+| Pura 90 API 26 | 界面直连成功，打开测试工作区 | README 预览和两处 Git 变更均已核对。关闭预览后有透明遮罩挡住点击，重新加载后进入 Changes | 恢复同一工作区 |
+| nova 16 API 26 | 界面直连成功，打开测试工作区 | README 预览和两处 Git 变更均已核对。关闭预览时复现同一透明遮罩，重新加载后进入 Changes | 恢复同一工作区 |
+| Mate X7 API 26 | 展开屏直连成功，打开测试工作区 | README 由工作区窗格显示，Changes 渲染两处变更 | 恢复同一工作区 |
+| MatePad Air 12 API 26 | 界面直连成功，宽屏工作区可操作 | README 预览显示同一标记，Changes 列出两处变更并渲染 diff | 恢复同一工作区 |
+| MateBook Fold API 26 | 更新到修正包，模拟器进入桌面后重试启动并直连成功 | README 预览显示同一标记，Changes 列表与中央 diff 均通过 | 恢复同一工作区 |
+
+手机和平板首次出现系统键盘设置时，选用 Celia Keyboard 基础模式。MatePad Pro 13 在键盘设置覆盖应用期间曾出现侧栏标签未显示和文件持续加载，回到 Paseo 后恢复，重新加载界面后复测通过。已移除测试实例上的临时主机和 HDC 转发，确认模拟器窗口关闭且 HDC 离线后才切换设备。
+
+关闭工作区文件预览的修复已加入 0.18.1 平台补丁。ArkWeb 的关闭按钮和系统返回直接走原有的未保存更改检查，关闭成功时由工作区移除弹层及遮罩。三个定向用例、应用类型检查、lint 及从干净上游重放全部补丁均通过。
+
+[签名修正包](../artifacts/OH-Paseo-0.18.1-universal-sheets-qa-debug.hap) 使用本地缓存离线构建，版本为 `0.18.1 / 1000013`，SHA-256 `b02b4a72ee833b2d56d451e1287714e3be87047447fa7f44c6be9d69f14c0aac`。Pura 90 和 nova 16 原位安装修正包后，关闭 README 预览即可直接进入 Changes，两处 Git 变更正确显示。nova 16 另通过系统 Back 关闭预览。两机都通过重新加载与工作区恢复，临时测试主机和 HDC 转发已从设备清除。
+
+八台模拟器均已关闭。隔离测试 daemon 已正常退出，临时仓库和服务状态已清除，端口已释放。测试范围覆盖直连、工作区打开、文件预览、Git 差异和页面重载。终端和真实 AI 会话仍待专项验证。
+
+### PC UI 专项测试（2026-11-28）
+
+逐台使用 MateBook Pro 和 MateBook Fold API 26，安装同一签名修正包并连接独立的 Paseo 0.18.1 测试主机。MateBook Pro 的原生应用窗口实际拖动至 1101、906、709 和 582 CSS 像素宽，窗口高度约 697 CSS 像素。MateBook Fold 的窗口实际在 1113 和 574 CSS 像素之间切换，高度约 705 CSS 像素。夹具包含长文件名、235 字符的代码行和三处 Git 变更。
+
+| 优先级 | 问题 | 复现步骤及结果 |
+| --- | --- | --- |
+| 高 | 重命名界面显示的值与提交的值不一致 | 从命令中心打开 Rename workspace，输入新名称，在弹层仍打开时拖过 600 CSS 像素。MateBook Pro 的 709→582 与 582→709、MateBook Fold 的 1113→574 均重新显示旧名并丢失焦点。MateBook Pro 在 582→709 后点击 Rename，实际保存了界面已不显示的草稿。已将隔离工作区恢复到原名称。 |
+| 中 | 窄窗弹层的键盘焦点跑到遮罩后面 | MateBook Pro 582 CSS 像素、MateBook Fold 574 CSS 像素下，从重命名输入框开始按四次实体 Tab，焦点落在遮罩下的 Open menu。MateBook Fold 此时按 Enter 可打开背景侧栏，重命名弹层仍可见，两次 Esc 均未关闭弹层或侧栏，点击可见的 Cancel 后弹层关闭。MateBook Pro 未打开背景侧栏时，实体 Esc 可以关闭弹层。 |
+
+重命名表单在宽窄布局间切换时重新挂载输入框。输入框从原始名称初始化，提交仍读取父组件中的草稿。相关实现为 `components/rename-modal.tsx` 与 `components/adaptive-modal-sheet.tsx`。
+
+| 通过的检查 | 结果 |
+| --- | --- |
+| 桌面直连弹窗 | 1101 CSS 像素下，Tab 遍历表单后回到 Close，按 Esc 关闭并恢复到 Direct connection 按钮。 |
+| 命令中心与设置 | Ctrl+K 打开命令中心，Rename workspace 执行后输入框立即获焦。709 CSS 像素下设置导航和详情均可点，582 CSS 像素下详情切为单页，返回两次恢复原工作区。 |
+| 文件与 Git 差异 | 长文件名可打开，709 CSS 像素下 README 的 diff 能在约 389 CSS 像素宽的区域独立横向滚动，开启换行后页面没有出现横向溢出。代码区域右键菜单列出 Copy、Copy line 和 Select all。 |
+| 分栏与缩放 | 709 CSS 像素下 Split pane right 共用一个标题栏，两个窗格都有标签栏。将左窗格拖至 174 CSS 像素后标签栏仍存在。跨到 582 后再恢复 1101，两个窗格及文件、Diff 标签保留。 |
+
+宿主系统授权提示拦住了系统最大化操作，最大化仍待验证。上述结果来自修复前的签名包。
+
+#### PC UI 修复与验收
+
+原版的 [0.18.1 平台补丁](../web/patches/0.18.1/0013-arkweb-modal-focus-and-rename.patch) 修复重命名草稿与焦点、ArkWeb 窄窗弹层的键盘隔离，以及切回窄窗后弹层被旧状态卡住的问题。保留平台补丁的连续重放校验。应用类型检查、改动文件 lint 和五份定向测试共 46 项通过。
+
+| MateBook Pro API 26 验收 | 实测结果 |
+| --- | --- |
+| 原生窗口 709→580→709 CSS 像素，重命名后保存 | 两次切换均保留草稿和输入焦点。保存结果与界面一致，测试工作区名称已恢复。 |
+| 宽窗保存关闭，再缩到 580 后重开 | 同一窗口、同一应用会话中可正常重开，无需刷新。 |
+| 窄窗弹层键盘 | 9 次 Tab 与 6 次 Shift+Tab 都留在弹层内。Enter 未打开背景侧栏，Ctrl+K 未打开背景命令中心，Esc 关闭弹层。 |
+| 快速跨断点与常规流程 | 连续拖动窗口往返后，窄窗仍保留草稿和输入焦点，Esc 关闭后遮罩消失。README 预览及三处 Git 变更的 diff 渲染通过。 |
+
+[签名 PC UI 修正版 HAP](../artifacts/OH-Paseo-0.18.1-universal-pc-ui-debug.hap) 为 `0.18.1 / 1000013`，SHA-256 `33dd715fb96332a1879945866ad6dbf35022f61e62cb7e85cc1ca0d3ceb8f286`。修正版已原位安装到 MateBook Pro 模拟器。
+
+### 鸿蒙语音专项（2026-11-29）
+
+Mate 90 Pro API 26 手机模拟器复现了两个问题。听写按下后直接报权限错误，系统没有弹窗。录音栏和实时语音栏只有图标、计时或波形，无法从界面读出两种转写提交动作及当前语音状态。
+
+| 路径 | 修正包验收 |
+| --- | --- |
+| 麦克风授权 | 实际系统授权窗口出现。拒绝后显示系统设置指引。允许后 ArkWeb 返回一条 live 音轨，测试立即结束该音轨。授权只允许内置原版页面申请麦克风，云智工坊 staging 检查确认剔除了该权限。 |
+| 听写 | 合成音频经应用和隔离主机转写。取消后恢复输入框。插入后转写进入草稿，发送后聊天中出现新消息。隐藏的编辑器不再接收焦点，两种结束方式均释放音轨。 |
+| 语音模式 | 320 和 366 CSS px 下，聆听、静音和取消静音均有明确反馈，结束后退出录音并恢复编辑。合成语音触发主机 VAD 和转写。固定测试播报进入“朗读中”再返回“聆听中”，主机收到 `audio_played` 回执。 |
+| 窄屏与语言 | Mate 90 Pro 原始 366 CSS px，以及同一 ArkWeb 调试会话的 320 CSS px 模拟，两栏按钮命中正常。320 CSS px 下另切换简体中文检查了听写和静音后的操作标签。 |
+
+[签名语音 UI 修正版 HAP](../artifacts/OH-Paseo-0.18.1-universal-voice-ui-debug.hap) 为 `0.18.1 / 1000013`，SHA-256 `079b812b7df20bfb0fec7779796dbebbdb424a31b7dc09611fcca0d04ec1ef4a`。HAP 签名及 Profile 验证通过。补丁链回放检查、应用类型检查、改动文件 lint 和 82 项定向测试通过。
+
+[鸿蒙语音 API 调研](harmonyos-voice.md) 记录端侧普通话听写、消息朗读和实时模式的接入条件。模拟器转写和播报使用本机测试夹具，鸿蒙原生模型出声、识别准确率及真机双工打断仍待验证。
+
+## 历史交接（2026-11-20）
+
+两款鸿蒙客户端已跟进 Paseo 0.16.2 并原位安装到 Mate 80 Pro Max。构建使用独立快照，原有 0.15.4 快照完整保存在 `runtime/verified-paseo-0.15.4`。华为草稿当前选定 0.15.4。[本轮双版本验收](paseo-0.16-validation.md)
+
+## 历史交接（2026-11-14）
+
+当前工作是双品牌构建与华为应用市场草稿：商店版使用 **云智工坊** 和已批准的 B / LINK 图标，原名称版保留 Paseo。两版共用官方 **Paseo v0.15.4** 基线，固定提交 `1c00b365c9e0b74c1580eba33d905d693125ae21`；商店版使用独立包名、签名配置及通知身份，不改原版升级链。品牌规则见 [branding.md](branding.md)。
+
+华为后台已创建独立应用身份，应用信息、三端图标、分类、AI 主标签、官网和反馈路径已确认保存。2026-11-13 曾因名称沟通歧义保存为“云创工坊”；用户在无人值守授权范围内确认按最初方案继续后，2026-11-14 已通过浏览器界面将应用名称恢复为 **云智工坊**，刷新后侧栏和基础信息均显示新名称，包名及各 ID 不变。年龄分级、隐私标签、AI 文本生成声明及审核备注此前已保存并刷新核实；审核操作说明已准备，未上传为自测证明。**只保存草稿，不提交审核、不发布**。准确后台状态、资料路径及缺口见 [appgallery.md](appgallery.md) 和对应 JSON，不得把本地准备或未确认编辑写成后台完成。
+
+2026-11-14 已通过 AGC 浏览器界面签发 `Yunzhi-Workshop-Release-20261114` 发布证书和同包名 release Profile，未调用 Provisioning API。证书有效期为 2026-11-14 至 2029-11-14，证书链长度 3，Profile 类型为 release、分发类型为 `app_gallery`、包名为 `moe.kiwi.yunzhiworkshop`、状态生效。正式签名 APP 已通过 `verify-app` 与 `verify-profile`，上传 AGC 后解析成功并保存到 `0.15.4 / 1000010` 版本草稿，界面确认“保存成功。”且仍为“未提交 / 准备提交”。私钥仅保留在本机原密钥库，口令与密钥未写入仓库。产物摘要与验签路径以 [build-validation.json](../distribution/huawei/yunzhi/build-validation.json) 为准；设备上的商店版品牌与隐私流程仍需独立验收，历史 Paseo 测试不能替代。
+
+推送插件已加入按版本隔离的注册、独立凭据选择与通知路由，类型、lint 和 5 项定向测试通过。改名后 Web 客户端 21 项品牌/隐私同意定向测试、类型检查与 lint 通过；实际原生源码的隔离生命周期测试通过，覆盖缺失/旧政策 hash 时不申请通知权限、不调用 Push Kit，当前政策同意后的启用和重启续用，以及 Paseo 行为保持。离线政策在关于页阅读，同意发生于首次开启通知及政策更新后；原生与 Web 的政策 hash 来源一致且在构建时核对。未重载运行中插件，未重启正式 `6767` daemon，华为云实际送达尚未验证，见 [推送状态](harmonyos-push.md)。
+
+本次品牌改动之前，原名称版 `0.15.4 / 1000010` 已在平板和 MateBook Pro 原位升级并通过核心端到端测试，且已发布 [harmonyos-v0.15.4](https://github.com/TennousuAthena/OH-paseo/releases/tag/harmonyos-v0.15.4)。这些结果仅属于当时 8 个补丁的发布产物，不自动覆盖新增双版本变更。安装证据和测试边界见 [0.15 系列记录](paseo-0.15-validation.md)。电脑最近地址为 `192.168.2.120:40679`；手机最后确认安装的仍是 0.15.2。用户确认过的未改动扫码等功能不重复专项回归。
+
+`runtime/verified-paseo` 是独立安装依赖的 0.15.4，旧快照保留。不覆盖 `upstream/paseo` 的已有修改，不通过卸载原版或读取私密配对数据解决商店版签名问题。
 
 ## 历史交接（2026-11-06）
 

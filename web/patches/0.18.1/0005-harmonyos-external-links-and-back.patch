@@ -1,0 +1,404 @@
+diff --git a/packages/app/src/components/harmonyos-navigation.test.tsx b/packages/app/src/components/harmonyos-navigation.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/packages/app/src/components/harmonyos-navigation.test.tsx
+@@ -0,0 +1,122 @@
++// @vitest-environment jsdom
++import { act, render, renderHook } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { HarmonyNavigation } from "./harmonyos-navigation";
++import { useOverlayRegistration } from "@/keyboard";
++import { subscribeHarmonyBack } from "@/utils/harmonyos-back";
++
++const nav = vi.hoisted(() => ({
++  pathname: "/open-project",
++  canGoBack: false,
++  compact: false,
++  back: vi.fn(),
++  replace: vi.fn(),
++  showMobileAgent: vi.fn(),
++  target: "agent",
++}));
++vi.mock("expo-router", () => ({
++  useRouter: () => ({ canGoBack: () => nav.canGoBack, back: nav.back, replace: nav.replace }),
++  usePathname: () => nav.pathname,
++}));
++vi.mock("@/constants/platform", () => ({ isHarmonyApp: true, isWeb: true }));
++vi.mock("@/constants/layout", () => ({ useIsCompactFormFactor: () => nav.compact }));
++vi.mock("@/stores/panel-store", () => ({
++  usePanelStore: {
++    getState: () => ({ mobilePanel: { target: nav.target }, showMobileAgent: nav.showMobileAgent }),
++  },
++}));
++
++function back() {
++  const event = new Event("paseo-system-back", { cancelable: true });
++  act(() => {
++    window.dispatchEvent(event);
++  });
++  expect(event.defaultPrevented).toBe(true);
++}
++
++beforeEach(() => {
++  Object.assign(nav, {
++    pathname: "/open-project",
++    canGoBack: false,
++    compact: false,
++    target: "agent",
++  });
++  vi.clearAllMocks();
++});
++afterEach(() => {
++  document.body.replaceChildren();
++});
++
++describe("HarmonyOS system Back", () => {
++  it("returns within router history and consumes Back at the app root", () => {
++    const page = render(<HarmonyNavigation />);
++    back();
++    expect(nav.back).not.toHaveBeenCalled();
++    expect(nav.replace).not.toHaveBeenCalled();
++    nav.canGoBack = true;
++    back();
++    expect(nav.back).toHaveBeenCalledTimes(1);
++    page.unmount();
++  });
++
++  it("closes a painted modal before navigating the underlying page", () => {
++    const page = render(<HarmonyNavigation />);
++    nav.canGoBack = true;
++    const close = vi.fn();
++    const scope = document.createElement("div");
++    document.body.append(scope);
++    const overlay = renderHook(() =>
++      useOverlayRegistration({
++        active: true,
++        keys: ["Escape"],
++        layer: 20,
++        onKeyDown: () => {
++          close();
++          return true;
++        },
++      }),
++    );
++    act(() => overlay.result.current(scope));
++    back();
++    expect(close).toHaveBeenCalledTimes(1);
++    expect(nav.back).not.toHaveBeenCalled();
++    overlay.unmount();
++    page.unmount();
++  });
++
++  it("offers compact sheet Back to the newest visible sheet first", () => {
++    const page = render(<HarmonyNavigation />);
++    const lower = vi.fn(() => true),
++      upper = vi.fn(() => true);
++    const removeLower = subscribeHarmonyBack(lower),
++      removeUpper = subscribeHarmonyBack(upper);
++    back();
++    expect(upper).toHaveBeenCalledTimes(1);
++    expect(lower).not.toHaveBeenCalled();
++    removeUpper();
++    back();
++    expect(lower).toHaveBeenCalledTimes(1);
++    removeLower();
++    page.unmount();
++  });
++
++  it("closes a compact sidebar before returning a route", () => {
++    Object.assign(nav, { compact: true, target: "agent-list", canGoBack: true });
++    const page = render(<HarmonyNavigation />);
++    back();
++    expect(nav.showMobileAgent).toHaveBeenCalledOnce();
++    expect(nav.back).not.toHaveBeenCalled();
++    page.unmount();
++  });
++
++  it("returns from a cold settings link and removes its listener on unmount", () => {
++    nav.pathname = "/settings/general";
++    const page = render(<HarmonyNavigation />);
++    back();
++    expect(nav.replace).toHaveBeenCalledWith("/open-project");
++    page.unmount();
++    const event = new Event("paseo-system-back", { cancelable: true });
++    window.dispatchEvent(event);
++    expect(event.defaultPrevented).toBe(false);
++  });
++});
+diff --git a/packages/app/src/components/harmonyos-navigation.tsx b/packages/app/src/components/harmonyos-navigation.tsx
+new file mode 100644
+--- /dev/null
++++ b/packages/app/src/components/harmonyos-navigation.tsx
+@@ -0,0 +1,46 @@
++import { useEffect } from "react";
++import { usePathname, useRouter } from "expo-router";
++import { isHarmonyApp } from "@/constants/platform";
++import { useIsCompactFormFactor } from "@/constants/layout";
++import { dispatchTopOverlayKeyDown, hasActiveOverlay } from "@/keyboard";
++import { hasOpenDomPopover } from "@/keyboard/internal/dom-popover";
++import { usePanelStore } from "@/stores/panel-store";
++import { dispatchHarmonyBack } from "@/utils/harmonyos-back";
++
++/** One native Back press closes one surface or moves one level within Paseo. */
++export function HarmonyNavigation() {
++  const router = useRouter();
++  const pathname = usePathname();
++  const compact = useIsCompactFormFactor();
++  useEffect(() => {
++    if (!isHarmonyApp) return;
++    const back = (event: Event) => {
++      event.preventDefault();
++      if (hasOpenDomPopover()) {
++        const popovers = document.querySelectorAll<HTMLElement>(":popover-open");
++        popovers[popovers.length - 1]?.hidePopover();
++        return;
++      }
++      if (hasActiveOverlay()) {
++        dispatchTopOverlayKeyDown(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
++        return;
++      }
++      if (dispatchHarmonyBack()) return;
++      const panels = usePanelStore.getState();
++      if (compact && panels.mobilePanel.target !== "agent") {
++        panels.showMobileAgent();
++        return;
++      }
++      if (router.canGoBack()) {
++        router.back();
++        return;
++      }
++      // Cold settings deep links have no earlier history entry.
++      if (pathname.startsWith("/settings")) router.replace("/open-project");
++      // At an application root, consume Back; Home remains the way to leave.
++    };
++    window.addEventListener("paseo-system-back", back);
++    return () => window.removeEventListener("paseo-system-back", back);
++  }, [router, pathname, compact]);
++  return null;
++}
+diff --git a/packages/app/src/components/ui/isolated-bottom-sheet-modal/back-press.ts b/packages/app/src/components/ui/isolated-bottom-sheet-modal/back-press.ts
+index d8f58356d..6438d4e0e 100644
+--- a/packages/app/src/components/ui/isolated-bottom-sheet-modal/back-press.ts
++++ b/packages/app/src/components/ui/isolated-bottom-sheet-modal/back-press.ts
+@@ -1,4 +1,6 @@
+ import { BackHandler, Platform } from "react-native";
++import { isHarmonyApp } from "@/constants/platform";
++import { subscribeHarmonyBack } from "@/utils/harmonyos-back";
+ import type { BackPressSource } from "./visibility-tracker";
+ 
+ /**
+@@ -9,6 +11,7 @@ import type { BackPressSource } from "./visibility-tracker";
+  */
+ export const systemBackPress: BackPressSource = {
+   subscribe(onBackPress) {
++    if (isHarmonyApp) return subscribeHarmonyBack(onBackPress);
+     if (Platform.OS !== "android") return () => {};
+     const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress);
+     return () => subscription.remove();
+diff --git a/packages/app/src/utils/harmonyos-back.ts b/packages/app/src/utils/harmonyos-back.ts
+new file mode 100644
+index 000000000..4eaba54f2
+--- /dev/null
++++ b/packages/app/src/utils/harmonyos-back.ts
+@@ -0,0 +1,16 @@
++const listeners = new Set<() => boolean>();
++
++/** Visible compact sheets subscribe only while on screen, newest first. */
++export function subscribeHarmonyBack(listener: () => boolean): () => void {
++  listeners.add(listener);
++  return () => {
++    listeners.delete(listener);
++  };
++}
++
++export function dispatchHarmonyBack(): boolean {
++  for (const listener of [...listeners].toReversed()) {
++    if (listener()) return true;
++  }
++  return false;
++}
+diff --git a/packages/app/src/screens/workspace/sheet-tabs.harmony.test.tsx b/packages/app/src/screens/workspace/sheet-tabs.harmony.test.tsx
+new file mode 100644
+index 0000000..37e2c76
+--- /dev/null
++++ b/packages/app/src/screens/workspace/sheet-tabs.harmony.test.tsx
+@@ -0,0 +1,127 @@
++// @vitest-environment jsdom
++import { act, cleanup, fireEvent, render } from "@testing-library/react";
++import type { ReactNode, Ref } from "react";
++import { useCallback, useImperativeHandle } from "react";
++import { afterEach, expect, it, vi } from "vitest";
++import { SheetTabs } from "./sheet-tabs";
++
++const fixture = vi.hoisted(() => ({
++  harmony: true,
++  open: true,
++  back: undefined as (() => boolean) | undefined,
++  sheet: { tab: { tabId: "readme", target: { kind: "file" } } },
++  modal: { present: vi.fn(), close: vi.fn(), snapToIndex: vi.fn() },
++}));
++vi.mock("@/constants/platform", () => ({
++  get isHarmonyApp() {
++    return fixture.harmony;
++  },
++}));
++vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
++vi.mock("@/components/adaptive-modal-sheet", () => ({
++  FULL_SHEET_SNAP_POINTS: ["92%"],
++  SheetBackground: () => null,
++  SheetHandle: () => null,
++}));
++vi.mock("@/components/ui/isolated-bottom-sheet-modal", () => ({
++  systemBackPress: {
++    subscribe: (back: () => boolean) => {
++      fixture.back = back;
++      return () => {
++        fixture.back = undefined;
++      };
++    },
++  },
++  IsolatedBottomSheetModal: (props: {
++    ref: Ref<typeof fixture.modal>;
++    onChange: (index: number) => void;
++    children: ReactNode;
++  }) => {
++    useImperativeHandle(props.ref, () => fixture.modal);
++    const { onChange } = props;
++    const finishSlide = useCallback(() => onChange(-1), [onChange]);
++    return (
++      <>
++        {props.children}
++        <button type="button" onClick={finishSlide}>
++          Finish slide
++        </button>
++      </>
++    );
++  },
++}));
++vi.mock("@/screens/workspace/sheet-pane", () => ({
++  useSheetPaneHostIfAny: () => ({ workspaceKey: "workspace" }),
++  useSheetPaneHost: () => ({ isWorkspaceFocused: true }),
++  useSheetPaneBridge: () => undefined,
++  SheetPane: ({ onClose }: { onClose: () => void }) => (
++    <button type="button" onClick={onClose}>
++      Close
++    </button>
++  ),
++}));
++vi.mock("@/stores/workspace-layout-store", () => {
++  const state = {
++    get sheetsByWorkspace() {
++      return { workspace: fixture.open ? [fixture.sheet] : [] };
++    },
++  };
++  return {
++    useWorkspaceLayoutStore: Object.assign(
++      (select: (value: typeof state) => unknown) => select(state),
++      { getState: () => state },
++    ),
++  };
++});
++
++afterEach(() => {
++  cleanup();
++  vi.clearAllMocks();
++  fixture.harmony = true;
++  fixture.open = true;
++});
++
++it("runs the ArkWeb close guard before any animation event and restores a vetoed sheet", async () => {
++  let finish!: () => void;
++  const onCloseTab = vi.fn(
++    () =>
++      new Promise<void>((resolve) => {
++        finish = resolve;
++      }),
++  );
++  const page = render(<SheetTabs onCloseTab={onCloseTab} />);
++  fireEvent.click(page.getByText("Close"));
++  expect(onCloseTab).toHaveBeenCalledWith("readme");
++  expect(fixture.modal.close).not.toHaveBeenCalled();
++  fireEvent.click(page.getByText("Close"));
++  fireEvent.click(page.getByText("Finish slide"));
++  expect(onCloseTab).toHaveBeenCalledTimes(1);
++  await act(async () => finish());
++  expect(fixture.modal.snapToIndex).toHaveBeenCalledWith(0);
++});
++
++it("removes the approved sheet on ArkWeb Back without an animation callback", async () => {
++  const onCloseTab = vi.fn(async () => {
++    fixture.open = false;
++  });
++  const page = render(<SheetTabs onCloseTab={onCloseTab} />);
++  await act(async () => {
++    expect(fixture.back?.()).toBe(true);
++  });
++  page.rerender(<SheetTabs onCloseTab={onCloseTab} />);
++  expect(onCloseTab).toHaveBeenCalledWith("readme");
++  expect(page.queryByText("Close")).toBeNull();
++  expect(fixture.modal.close).not.toHaveBeenCalled();
++  expect(fixture.modal.snapToIndex).not.toHaveBeenCalled();
++});
++
++it("keeps the ordinary header close on the slide-then-guard path", async () => {
++  fixture.harmony = false;
++  const onCloseTab = vi.fn(async () => {});
++  const page = render(<SheetTabs onCloseTab={onCloseTab} />);
++  fireEvent.click(page.getByText("Close"));
++  expect(fixture.modal.close).toHaveBeenCalledOnce();
++  expect(onCloseTab).not.toHaveBeenCalled();
++  await act(async () => fireEvent.click(page.getByText("Finish slide")));
++  expect(onCloseTab).toHaveBeenCalledWith("readme");
++});
+diff --git a/packages/app/src/screens/workspace/sheet-tabs.tsx b/packages/app/src/screens/workspace/sheet-tabs.tsx
+index 30bebaa..c384f68 100644
+--- a/packages/app/src/screens/workspace/sheet-tabs.tsx
++++ b/packages/app/src/screens/workspace/sheet-tabs.tsx
+@@ -16,6 +16,7 @@ import {
+   useSheetPaneHost,
+   useSheetPaneHostIfAny,
+ } from "@/screens/workspace/sheet-pane";
++import { isHarmonyApp } from "@/constants/platform";
+ import { useWorkspaceLayoutStore, type SheetTab } from "@/stores/workspace-layout-store";
+ 
+ const NO_SHEETS: readonly SheetTab[] = [];
+@@ -95,19 +96,29 @@ function SheetTabSheet({ sheet, isTop, onClose }: SheetTabSheetProps) {
+     };
+   }, []);
+ 
+-  // Every close path (drag, backdrop, Close, Back) slides the sheet down first; `onChange(-1)` then
+-  // runs the one guarded close. The sheet keeps its content through the close, so a declined
+-  // unsaved-changes prompt only has to bring it back up.
+-  const close = useCallback(() => sheetRef.current?.close(), []);
++  const closePending = useRef(false);
++  const closeTab = useCallback(async () => {
++    if (unmounted.current || (isHarmonyApp && closePending.current)) return;
++    closePending.current = true;
++    try {
++      const stillOpen = await onClose(tab.tabId);
++      if (stillOpen) sheetRef.current?.snapToIndex(0);
++    } finally {
++      closePending.current = false;
++    }
++  }, [onClose, tab.tabId]);
++
++  const close = useCallback(() => {
++    // ArkWeb can finish sliding without reporting index -1. Let the tab owner
++    // close explicit requests so its invisible backdrop cannot capture taps.
++    if (isHarmonyApp) void closeTab();
++    else sheetRef.current?.close();
++  }, [closeTab]);
+   const handleChange = useCallback(
+     (index: number) => {
+-      if (index !== -1 || unmounted.current) return;
+-      void onClose(tab.tabId).then((stillOpen) => {
+-        if (stillOpen) sheetRef.current?.snapToIndex(0);
+-        return stillOpen;
+-      });
++      if (index === -1) void closeTab();
+     },
+-    [onClose, tab.tabId],
++    [closeTab],
+   );
+   // Hidden workspaces stay mounted in the deck and under Settings; only the visible one owns Back.
+   const ownsBackPress = isTop && isWorkspaceFocused && isScreenFocused;

@@ -86,6 +86,7 @@ try {
   assert.deepEqual(await rpc("service.status", {}), {
     ready: true,
     message: "华为推送服务账号已配置。",
+    editions: ["paseo", "yunzhi"],
   });
   await rpc("device.register", {
     installationId,

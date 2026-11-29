@@ -1,0 +1,13 @@
+{
+  "name": "云智工坊",
+  "direction": "B / LINK",
+  "approvedOn": "2026-11-13",
+  "tool": "built-in image_gen",
+  "source": "app-icon-source.png",
+  "appIcon": "app-icon.png",
+  "storeIcon": "store-icon-216.png",
+  "prompt": "Extract and cleanly redraw the selected B / LINK mark from the approved concept sheet: a lower-left white open rectangular endpoint and an upper-right turquoise reversed open rectangular endpoint joined by the central turquoise bar. Preserve the proportions, thick strokes, negative spaces and softly rounded inner corners. Center the mark on a square deep petrol background extending to all four edges. No text, outer corner mask, border, transparency, shadow or other concepts. Produce the independent app icon for 云智工坊.",
+  "derivatives": "The generated square source is resampled to 1024x1024 for the app and 216x216 for the store; no outer corner mask is baked into either asset.",
+  "currentDisplayName": "云智工坊",
+  "nameHistoryNote": "2026-11-13 曾因沟通歧义将后台与构建草稿误改为云创工坊；用户确认正式名称仍为云智工坊，2026-11-14 已恢复后台名称并同步构建配置，继续沿用同一 B / LINK 图标。"
+}

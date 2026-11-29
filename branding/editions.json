@@ -1,0 +1,27 @@
+{
+  "paseo": {
+    "displayName": "Paseo",
+    "bundleName": "moe.kiwi.ohpaseo",
+    "vendor": "OH-Paseo",
+    "artifactName": "OH-Paseo",
+    "icon": "platform/harmonyos/AppScope/resources/base/media/paseo_icon.png",
+    "pushAction": "moe.kiwi.ohpaseo.PUSH_OPEN",
+    "version": "0.18.1",
+    "versionCode": 1000013,
+    "upstreamCommit": "57bdc689cc2db3b310e3588cf535137114a317d4",
+    "snapshot": "verified-paseo-0.18.1"
+  },
+  "yunzhi": {
+    "displayName": "云智工坊",
+    "bundleName": "moe.kiwi.yunzhiworkshop",
+    "vendor": "云智工坊",
+    "artifactName": "Yunzhi-Workshop",
+    "icon": "branding/yunzhi/app-icon.png",
+    "pushAction": "moe.kiwi.yunzhiworkshop.PUSH_OPEN",
+    "appFilingNumber": "辽ICP备2026028201号-1A",
+    "version": "0.16.2",
+    "versionCode": 1000012,
+    "upstreamCommit": "2ee30f4164af42ba209236ab3a31bf9532592fc3",
+    "snapshot": "verified-paseo"
+  }
+}

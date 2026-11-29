@@ -1,0 +1,290 @@
+{
+  "date": "2026-11-20",
+  "status": "passed",
+  "artifacts": [
+    {
+      "edition": "yunzhi",
+      "path": "artifacts/Yunzhi-Workshop-0.15.4-universal-release-unsigned.app",
+      "bytes": 8967018,
+      "sha256": "4ba5b12a446da70b7a2380c6fc30ecd913fb73ce856a1ce5542aa62e20e5feea",
+      "bundleName": "moe.kiwi.yunzhiworkshop",
+      "versionName": "0.15.4",
+      "versionCode": 1000010,
+      "signed": false,
+      "buildMetadata": {
+        "version": "0.15.4",
+        "commit": "1c00b365c9e0b74c1580eba33d905d693125ae21",
+        "patchesSha256": "c4f1f8b382a4aeecf3e0c8117eca0d2658542da6a51eeeaac3f5c8931e923207",
+        "edition": "yunzhi",
+        "bundleName": "moe.kiwi.yunzhiworkshop",
+        "displayName": "云智工坊",
+        "brandIconSha256": "4d220ff9c67a99901dee15544e8b58b59110aaedb6df98adf175cb9e7e244d80",
+        "privacyUrl": "",
+        "privacyRevision": "f67c5baf425cc76acc4356e95a7fca395d9f80bbd30ba84927fedd6af2c5682b"
+      },
+      "supersededByNameChange": true
+    },
+    {
+      "edition": "paseo",
+      "path": "artifacts/OH-Paseo-0.15.4-dual-preview-release-unsigned.hap",
+      "bytes": 26456106,
+      "sha256": "9a71976ac66b565920afe3bbb461ee00e6474317cfcda74c9ba205b01da11fef",
+      "bundleName": "moe.kiwi.ohpaseo",
+      "versionName": "0.15.4",
+      "versionCode": 1000010,
+      "signed": false,
+      "buildMetadata": {
+        "version": "0.15.4",
+        "commit": "1c00b365c9e0b74c1580eba33d905d693125ae21",
+        "patchesSha256": "c4f1f8b382a4aeecf3e0c8117eca0d2658542da6a51eeeaac3f5c8931e923207",
+        "edition": "paseo",
+        "bundleName": "moe.kiwi.ohpaseo",
+        "displayName": "Paseo",
+        "brandIconSha256": "4d220ff9c67a99901dee15544e8b58b59110aaedb6df98adf175cb9e7e244d80",
+        "privacyUrl": "",
+        "privacyRevision": ""
+      }
+    },
+    {
+      "edition": "yunzhi",
+      "path": "artifacts/Yunzhi-Workshop-0.15.4-rename-preview-release-unsigned.app",
+      "bytes": 8967906,
+      "sha256": "ae9ba80698ece30fce27725f6bbe8c979aa0bd6e381a60c495ea1e3b4a0a9a78",
+      "bundleName": "moe.kiwi.yunzhiworkshop",
+      "versionName": "0.15.4",
+      "versionCode": 1000010,
+      "signed": false,
+      "buildMetadata": {
+        "version": "0.15.4",
+        "commit": "1c00b365c9e0b74c1580eba33d905d693125ae21",
+        "patchesSha256": "df3690f1b40196df32eeaedffccac9af891642292873357d02299097c59d3a48",
+        "edition": "yunzhi",
+        "bundleName": "moe.kiwi.yunzhiworkshop",
+        "displayName": "云创工坊",
+        "brandIconSha256": "4d220ff9c67a99901dee15544e8b58b59110aaedb6df98adf175cb9e7e244d80",
+        "privacyUrl": "",
+        "privacyRevision": "a204bfda82e413323dfd24641c230416dd4bf82f6bc133cd9562dab3dbae4ec0"
+      }
+    },
+    {
+      "edition": "yunzhi",
+      "path": "artifacts/Yunzhi-Workshop-0.15.4-universal-release.app",
+      "bytes": 8981742,
+      "sha256": "94345d7043871f20fe0df7d32deb256aad81e66762b777c00ac286fdf54a9a42",
+      "bundleName": "moe.kiwi.yunzhiworkshop",
+      "versionName": "0.15.4",
+      "versionCode": 1000010,
+      "signed": true,
+      "buildMetadata": {
+        "version": "0.15.4",
+        "commit": "1c00b365c9e0b74c1580eba33d905d693125ae21",
+        "patchesSha256": "c4f1f8b382a4aeecf3e0c8117eca0d2658542da6a51eeeaac3f5c8931e923207",
+        "edition": "yunzhi",
+        "bundleName": "moe.kiwi.yunzhiworkshop",
+        "displayName": "云智工坊",
+        "brandIconSha256": "4d220ff9c67a99901dee15544e8b58b59110aaedb6df98adf175cb9e7e244d80",
+        "privacyUrl": "",
+        "privacyRevision": "f67c5baf425cc76acc4356e95a7fca395d9f80bbd30ba84927fedd6af2c5682b",
+        "embeddedAppIconSha256": "7a8e07f56de34e17e14ab78cf00ac323764cabfda3a7e9c78347445aedc340d4"
+      },
+      "signingVerification": {
+        "appDistributionType": "app_gallery",
+        "profileType": "release",
+        "profileBundleName": "moe.kiwi.yunzhiworkshop",
+        "appIdentifier": "6917621640634373050",
+        "certificateMd5": "38:F8:0B:ED:A1:8F:7F:CA:38:59:1B:1E:9A:E9:54:B7",
+        "certificateSha256": "BB:C1:C1:91:5E:F8:D8:D8:D6:3A:33:5B:EB:6B:C9:A7:25:A8:28:01:9B:59:90:6B:95:07:19:4E:29:AF:8B:BC",
+        "verifyApp": "passed",
+        "verifyProfile": "passed",
+        "verificationDirectory": "artifacts/verification/yunzhi-0.15.4-final-20261114T004253"
+      }
+    },
+    {
+      "edition": "paseo",
+      "path": "artifacts/OH-Paseo-0.15.4-universal-release-unsigned.app",
+      "bytes": 7809041,
+      "sha256": "6df762c5bd0cfddad74c5ea19826160581aa1ee3a408f64ed76075c4ff8c5fe0",
+      "bundleName": "moe.kiwi.ohpaseo",
+      "versionName": "0.15.4",
+      "versionCode": 1000010,
+      "signed": false,
+      "buildMetadata": {
+        "version": "0.15.4",
+        "commit": "1c00b365c9e0b74c1580eba33d905d693125ae21",
+        "patchesSha256": "c4f1f8b382a4aeecf3e0c8117eca0d2658542da6a51eeeaac3f5c8931e923207",
+        "edition": "paseo",
+        "bundleName": "moe.kiwi.ohpaseo",
+        "displayName": "Paseo",
+        "privacyUrl": "",
+        "privacyRevision": "",
+        "embeddedAppIconSha256": "5eb4bd30c6badae26c75dce49aea38a5b2c71f01bc63aa49e4dfdd7f1d716403"
+      },
+      "verificationDirectory": "artifacts/verification/paseo-0.15.4-final-20261114T004140",
+      "note": "Rebuilt after replacing the last hard-coded store name in the native push consent error path with the selected edition name."
+    },
+    {
+      "edition": "yunzhi",
+      "path": "artifacts/Yunzhi-Workshop-0.16.2-universal-release.app",
+      "bytes": 9241006,
+      "sha256": "960c5606b5a9447fffdc9ffe88bdf9995e078491ad319c37badaa346a5a04150",
+      "bundleName": "moe.kiwi.yunzhiworkshop",
+      "versionName": "0.16.2",
+      "versionCode": 1000012,
+      "signed": true,
+      "buildMetadata": {
+        "version": "0.16.2",
+        "commit": "2ee30f4164af42ba209236ab3a31bf9532592fc3",
+        "patchesSha256": "4250ce44a68d44c405fc915383b3aa76bee853566e9ea984f0f38010fa232388",
+        "edition": "yunzhi",
+        "bundleName": "moe.kiwi.yunzhiworkshop",
+        "displayName": "云智工坊",
+        "brandIconSha256": "4d220ff9c67a99901dee15544e8b58b59110aaedb6df98adf175cb9e7e244d80",
+        "privacyUrl": "",
+        "appFilingNumber": "辽ICP备2026028201号-1A",
+        "privacyRevision": "f67c5baf425cc76acc4356e95a7fca395d9f80bbd30ba84927fedd6af2c5682b"
+      },
+      "phoneDebugHap": "artifacts/Yunzhi-Workshop-0.16.2-phone-debug.hap",
+      "phoneDebugSha256": "1f282ff002950a958048148201d4ddc5a7218aabadde5d80f9e5391237f50d77",
+      "matchingRawAssets": 40,
+      "debugHapAndProfileVerified": true,
+      "signingVerification": {
+        "verifyApp": true,
+        "verifyProfile": true,
+        "bundle": "moe.kiwi.yunzhiworkshop",
+        "appId": "6917621640634373050",
+        "profileType": "release",
+        "distribution": "app_gallery",
+        "certificateMd5": "38:F8:0B:ED:A1:8F:7F:CA:38:59:1B:1E:9A:E9:54:B7"
+      }
+    },
+    {
+      "edition": "paseo",
+      "path": "artifacts/OH-Paseo-0.16.2-universal-release-unsigned.app",
+      "bytes": 8055668,
+      "sha256": "89f119ba0f4cc00ce2cc441b551b9c31dd5c4aafed9e254cb43cb02a81e0938f",
+      "bundleName": "moe.kiwi.ohpaseo",
+      "versionName": "0.16.2",
+      "versionCode": 1000012,
+      "signed": false,
+      "buildMetadata": {
+        "version": "0.16.2",
+        "commit": "2ee30f4164af42ba209236ab3a31bf9532592fc3",
+        "patchesSha256": "4250ce44a68d44c405fc915383b3aa76bee853566e9ea984f0f38010fa232388",
+        "edition": "paseo",
+        "bundleName": "moe.kiwi.ohpaseo",
+        "displayName": "Paseo",
+        "brandIconSha256": "4d220ff9c67a99901dee15544e8b58b59110aaedb6df98adf175cb9e7e244d80",
+        "privacyUrl": "",
+        "appFilingNumber": "",
+        "privacyRevision": ""
+      },
+      "phoneDebugHap": "artifacts/OH-Paseo-0.16.2-universal-debug.hap",
+      "phoneDebugSha256": "ccdff2437f3241324cc4b84646a726e5b91c859159eb753bd498618bee65358b",
+      "matchingRawAssets": 43,
+      "debugHapAndProfileVerified": true
+    }
+  ],
+  "checks": [
+    "yunzhi: package identity, version, devices, push action, build stamp and file exclusions passed",
+    "paseo: package identity, version, devices, push action, build stamp and file exclusions passed",
+    "rename-preview: native/Web/PWA display name 云创工坊, matching policy digest, original bundle identity, no old display name in HAP; historical artifact hashes unchanged",
+    "yunzhi-final: AGC App Pack signature verification, Profile signature verification, release/app_gallery type, bundle name, APP ID, version, device list and embedded identity passed",
+    "paseo-final: final dual-edition rebuild passed package identity, version, device list, push action, build stamp, dynamic edition name and file exclusion checks",
+    "edition-isolation: embedded app icons differ, store package contains no 云创工坊 text and Paseo package contains no Yunzhi Workshop name or bundle identity",
+    "AppGallery Connect reload verified 0.16.2 (1000012), four pictures per device category, mainland China only, the self-test attachment and 未提交. The form precheck requires the public privacy-policy URL."
+  ],
+  "originalPublishedArtifactUnchanged": true,
+  "compiledStoreIconVisualInspection": "passed; native resource compiler output is 512x512, source and web/store icon remain 1024x1024",
+  "deviceUiVerification": "Mate 80 Pro Max 1000011 and MatePad Pro 1000012, both editions. See docs/paseo-0.16-validation.md.",
+  "browserUiVerification": "blocked_by_authorization_rejection_for_local_preview",
+  "cloudPushDelivery": "not_verified",
+  "storeSubmission": false,
+  "currentStoreArtifact": "artifacts/Yunzhi-Workshop-0.16.2-universal-release.app",
+  "currentStoreDisplayName": "云智工坊",
+  "note": "目前华为草稿使用 0.16.2 / 1000012。平板已验证工坊欢迎页间距以及两个版本的主要工作区流程。",
+  "storeDraft": {
+    "uploaded": true,
+    "selected": true,
+    "saved": true,
+    "successMessage": "保存成功。",
+    "packageValidity": "已达标",
+    "storeSelfCheck": "未检测",
+    "applicationInfoStatus": "未提交",
+    "versionMenuStatus": "准备提交",
+    "submittedForReview": false,
+    "published": false,
+    "versionName": "0.16.2",
+    "versionCode": 1000012,
+    "path": "artifacts/Yunzhi-Workshop-0.16.2-universal-release.app",
+    "sha256": "960c5606b5a9447fffdc9ffe88bdf9995e078491ad319c37badaa346a5a04150",
+    "uploadedAt": "2026-11-20 21:56:45",
+    "verifiedAfterReload": true,
+    "phoneScreenshots": 4,
+    "tabletScreenshots": 4,
+    "pcScreenshots": 4,
+    "region": "中国大陆",
+    "selfTestAttachment": {
+      "date": "2026-11-21",
+      "path": "distribution/huawei/yunzhi/self-test-0.16.2.docx",
+      "fileName": "self-test-0.16.2.docx",
+      "sha256": "62877dbaa65f1090522721c2e2a83f2923c0381025cb2464d5f3450dd1c53a0a",
+      "bytes": 449956,
+      "pages": 2,
+      "reviewNoteSaved": true,
+      "verifiedAfterReload": true
+    },
+    "smartPrecheck": {
+      "date": "2026-11-21",
+      "version": "0.16.2",
+      "versionCode": 1000012,
+      "action": "智能预检",
+      "formErrors": [
+        {
+          "section": "隐私声明",
+          "field": "隐私政策网址",
+          "message": "请输入隐私政策网址"
+        }
+      ],
+      "submittedForReview": false
+    }
+  },
+  "currentPaseoArtifact": "artifacts/OH-Paseo-0.16.2-universal-release-unsigned.app",
+  "portalScreenshotVerification": {
+    "date": "2026-11-21",
+    "versionName": "0.16.2",
+    "versionCode": 1000012,
+    "phone": {
+      "count": 4,
+      "orientation": "portrait",
+      "width": 1080,
+      "height": 1920
+    },
+    "tablet": {
+      "count": 4,
+      "orientation": "landscape",
+      "width": 1920,
+      "height": 1280
+    },
+    "order": [
+      "连接",
+      "工作区",
+      "代码更改",
+      "文档预览"
+    ],
+    "saveResult": "保存成功。",
+    "verifiedAfterReload": true,
+    "previousPhoneAndTabletVerificationDate": "2026-11-20",
+    "pc": {
+      "count": 4,
+      "orientation": "landscape",
+      "width": 1920,
+      "height": 1080,
+      "format": "PNG",
+      "storeTab": "PC/2in1",
+      "verifiedAfterReload": true,
+      "physicalPcTest": false,
+      "source": "正式包 PC 分支的欢迎页预览及同版 MatePad 实测的三张共用宽屏工作区画面",
+      "evidence": "docs/evidence/appgallery-2026-11-21/pc-gallery-saved.jpg"
+    }
+  }
+}

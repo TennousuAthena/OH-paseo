@@ -1,0 +1,23 @@
+{
+  "name": "云智工坊",
+  "locale": "zh-CN",
+  "bundleName": "moe.kiwi.yunzhiworkshop",
+  "shortDescription": "随身连接远程开发工作台",
+  "description": "云智工坊是一款面向鸿蒙手机、平板和电脑的远程 AI 开发客户端。连接自己配置的 Paseo 主机，在不同设备上继续开发任务。\n\n主要功能\n• 查看和管理开发主机、项目、工作空间与 AI 助手会话。\n• 发送开发任务，查看回复和执行进度，处理需要确认的操作。\n• 浏览项目文件、查看变更，并使用远程终端。\n• 通过配对二维码或连接信息添加主机。\n• 根据手机、平板和电脑的屏幕大小调整界面。\n\n使用准备\n需要在自己的电脑或服务器上安装并运行兼容版本的 Paseo 主机服务，配置所使用的 AI 编程工具，并保证设备之间的网络可达。开发任务、文件和终端运行在所连接的主机上。AI 服务的账号、额度和费用由你选择的服务提供方决定。\n\n开源鸣谢\n云智工坊基于开源项目 Paseo 进行 HarmonyOS 适配，感谢 Mohamed Boudra 及 Paseo 贡献者。本应用由独立开发者维护，未由 Paseo 官方发布或背书。上游版权与许可证保留在应用的关于页面和开源许可中。",
+  "releaseNotes": "首次提供云智工坊独立品牌版本。支持连接开发主机、管理 AI 开发会话、浏览文件与使用远程终端，适配鸿蒙手机、平板和电脑。基于 Paseo 0.16.2。",
+  "supportedDevices": ["phone", "tablet", "2in1"],
+  "category": "工具",
+  "primaryTag": "AI",
+  "websiteUrl": "https://github.com/TennousuAthena/OH-paseo",
+  "inAppFeedbackPath": "设置 → 关于 → 问题反馈（GitHub Issues）",
+  "supportUrl": "https://github.com/TennousuAthena/OH-paseo/issues",
+  "sourceUrl": "https://github.com/TennousuAthena/OH-paseo",
+  "upstreamUrl": "https://github.com/getpaseo/paseo",
+  "privacyPolicyUrl": null,
+  "publicDeveloperName": "李卓远",
+  "publicSupportEmail": null,
+  "filingNumber": "辽ICP备2026028201号-1A",
+  "copyrightCertificate": null,
+  "reviewAccess": null,
+  "status": "Prepared locally; null fields require verified account information or real supporting documents before submission."
+}

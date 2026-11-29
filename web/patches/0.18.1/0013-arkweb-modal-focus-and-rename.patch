@@ -1,0 +1,630 @@
+diff --git a/packages/app/src/components/adaptive-modal-sheet.tsx b/packages/app/src/components/adaptive-modal-sheet.tsx
+index de7b0bc..2ffa644 100644
+--- a/packages/app/src/components/adaptive-modal-sheet.tsx
++++ b/packages/app/src/components/adaptive-modal-sheet.tsx
+@@ -24,7 +24,7 @@ import {
+   useIsolatedBottomSheetVisibility,
+ } from "@/components/ui/isolated-bottom-sheet-modal";
+ import { ScrollView } from "@/components/ui/scroll-view";
+-import { isWeb } from "@/constants/platform";
++import { isHarmonyApp, isWeb } from "@/constants/platform";
+ import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
+ import type { EditingTextInputHandle } from "@/components/ui/text-input";
+ import { AdaptiveTextInput } from "@/components/adaptive-text-input";
+@@ -627,6 +627,7 @@ function CompactSheetBody({
+   bodyStyle,
+   contentStyle,
+   children,
++  focusScopeRef,
+ }: {
+   header?: SheetHeader;
+   showCloseButton: boolean;
+@@ -637,6 +638,7 @@ function CompactSheetBody({
+   bodyStyle?: StyleProp<ViewStyle>;
+   contentStyle?: StyleProp<ViewStyle>;
+   children: ReactNode;
++  focusScopeRef?: (node: unknown) => void;
+ }) {
+   // Safe-area clearance is owned on the UI thread in lockstep with `SheetVisibleFrame`'s keyboard
+   // height: `SheetVisibleFrame` pads the frame whenever a footer or non-scrollable body is shown,
+@@ -644,7 +646,11 @@ function CompactSheetBody({
+   // system bar and still clear it at rest.
+   const bodyClearanceStyle = useBottomSheetSafeAreaPaddingStyle(scrollable && !footer);
+   return (
+-    <SheetVisibleFrame footer={footer} safeAreaInset={scrollable ? "footer" : "frame"}>
++    <SheetVisibleFrame
++      footer={footer}
++      safeAreaInset={scrollable ? "footer" : "frame"}
++      focusScopeRef={focusScopeRef}
++    >
+       {header ? (
+         <SheetHeaderView
+           header={header}
+@@ -699,6 +705,7 @@ export function AdaptiveModalSheet({
+ }: AdaptiveModalSheetProps) {
+   const { t } = useTranslation();
+   const isMobile = useIsCompactFormFactor();
++  const scopeCompactSheet = isMobile && isHarmonyApp;
+   const resolvedSnapPoints = useMemo(() => snapPoints ?? ["65%", "90%"], [snapPoints]);
+   const isSheet = isMobile || !isWeb;
+   // The sheet registers itself; the desktop dialog does not use it.
+@@ -771,6 +778,7 @@ export function AdaptiveModalSheet({
+     active: visible,
+     layer: modalLayer,
+     onKeyDown: handleOverlayKeyDown,
++    blockBackgroundShortcuts: scopeCompactSheet,
+   });
+ 
+   useEffect(() => {
+@@ -819,6 +827,7 @@ export function AdaptiveModalSheet({
+             scrollable={scrollable}
+             bodyStyle={bodyStyle}
+             contentStyle={contentStyle}
++            focusScopeRef={scopeCompactSheet ? setOverlayScope : undefined}
+           >
+             {children}
+           </CompactSheetBody>
+diff --git a/packages/app/src/components/rename-modal.test.tsx b/packages/app/src/components/rename-modal.test.tsx
+index f8d8ffb..7b5ed36 100644
+--- a/packages/app/src/components/rename-modal.test.tsx
++++ b/packages/app/src/components/rename-modal.test.tsx
+@@ -2,10 +2,12 @@ import { JSDOM } from "jsdom";
+ import React, { act } from "react";
+ import { createRoot, type Root } from "react-dom/client";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import type { EditingTextInputHandle } from "@/components/ui/text-input";
+ import { AdaptiveRenameModal } from "./rename-modal";
+ 
+ const { theme, adaptiveInputState } = vi.hoisted(() => ({
+   adaptiveInputState: {
++    compact: false,
+     latestProps: null as {
+       onChangeText?: (next: string) => void;
+       onSubmitEditing?: () => void;
+@@ -39,6 +41,7 @@ vi.mock("@/constants/platform", () => ({
+ 
+ vi.mock("@/components/adaptive-modal-sheet", async () => {
+   const ReactModule = await import("react");
++  const { useEffect, useImperativeHandle, useRef } = ReactModule;
+   const AdaptiveModalSheet = ({
+     visible,
+     title,
+@@ -55,7 +58,11 @@ vi.mock("@/components/adaptive-modal-sheet", async () => {
+     if (!visible) return null;
+     return ReactModule.createElement(
+       "div",
+-      { "data-testid": testID ?? "adaptive-modal-sheet", "data-modal-title": title },
++      {
++        key: adaptiveInputState.compact ? "sheet" : "dialog",
++        "data-testid": testID ?? "adaptive-modal-sheet",
++        "data-modal-title": title,
++      },
+       ReactModule.createElement(
+         "button",
+         {
+@@ -68,27 +75,54 @@ vi.mock("@/components/adaptive-modal-sheet", async () => {
+       children,
+     );
+   };
+-  // Mirrors production AdaptiveTextInput: native-owned input seeded by
+-  // initialValue, remounted (via key) when resetKey changes so the new
+-  // initialValue takes effect.
+-  const AdaptiveTextInput = ReactModule.forwardRef<HTMLInputElement, Record<string, unknown>>(
++  // Keep the DOM value independent from new initialValue props after mounting,
++  // as the production input does.
++  const AdaptiveTextInput = ReactModule.forwardRef<EditingTextInputHandle, Record<string, unknown>>(
+     (props, ref) => {
+       const p = props as {
+         initialValue?: string;
+-        defaultValue?: string;
++        resetKey?: number;
+         editable?: boolean;
+         maxLength?: number;
+         testID?: string;
+         onChangeText?: (next: string) => void;
+         onSubmitEditing?: () => void;
+       };
++      const inputRef = useRef<HTMLInputElement>(null);
++      const initialText = useRef(p.initialValue ?? "");
++      const previousResetKey = useRef(p.resetKey);
++      useEffect(() => {
++        if (p.resetKey === previousResetKey.current) return;
++        previousResetKey.current = p.resetKey;
++        if (inputRef.current) inputRef.current.value = p.initialValue ?? "";
++      }, [p.initialValue, p.resetKey]);
++      useImperativeHandle(
++        ref,
++        () => ({
++          focus: () => inputRef.current?.focus(),
++          blur: () => inputRef.current?.blur(),
++          isFocused: () => document.activeElement === inputRef.current,
++          getText: () => inputRef.current?.value ?? "",
++          replaceText: (value, selection) => {
++            if (!inputRef.current) return;
++            inputRef.current.value = value;
++            if (selection) inputRef.current.setSelectionRange(selection.start, selection.end);
++          },
++          setSelection: ({ start, end }) => inputRef.current?.setSelectionRange(start, end),
++          reset: () => {
++            if (inputRef.current) inputRef.current.value = "";
++          },
++          getNativeRef: () => inputRef.current,
++        }),
++        [],
++      );
+       adaptiveInputState.latestProps = {
+         onChangeText: p.onChangeText,
+         onSubmitEditing: p.onSubmitEditing,
+       };
+       return ReactModule.createElement("input", {
+-        ref,
+-        defaultValue: p.initialValue ?? p.defaultValue ?? "",
++        ref: inputRef,
++        defaultValue: initialText.current,
+         disabled: p.editable === false,
+         maxLength: p.maxLength,
+         "data-testid": p.testID,
+@@ -150,6 +184,7 @@ beforeEach(() => {
+   container = document.createElement("div");
+   document.body.appendChild(container);
+   root = createRoot(container);
++  adaptiveInputState.compact = false;
+   adaptiveInputState.latestProps = null;
+ });
+ 
+@@ -232,6 +267,8 @@ function click(element: Element | null): void {
+ 
+ function typeInto(value: string): void {
+   act(() => {
++    const input = queryInput();
++    if (input) input.value = value;
+     adaptiveInputState.latestProps?.onChangeText?.(value);
+   });
+ }
+@@ -281,6 +318,38 @@ describe("RenameModal", () => {
+     expect(onClose).toHaveBeenCalledTimes(1);
+   });
+ 
++  it("keeps the visible draft and focus when the dialog becomes a sheet", async () => {
++    vi.useFakeTimers();
++    const onSubmit = vi.fn();
++    const options = { initialValue: "Original title", onSubmit };
++    renderModal(options);
++    await act(() => vi.advanceTimersByTimeAsync(100));
++    const dialogInput = queryInput();
++    typeInto("Draft title");
++
++    adaptiveInputState.compact = true;
++    renderModal(options);
++    const sheetInput = queryInput();
++    expect(sheetInput).not.toBe(dialogInput);
++    expect(sheetInput?.value).toBe("Draft title");
++    await act(() => vi.advanceTimersByTimeAsync(100));
++    expect(document.activeElement).toBe(sheetInput);
++    expect(sheetInput?.selectionStart).toBe("Draft title".length);
++    click(querySubmit());
++    await flush();
++    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(sheetInput?.value);
++  });
++
++  it("starts a new draft when reopened after cancellation", () => {
++    const options = { initialValue: "Original title" };
++    renderModal(options);
++    typeInto("Unsaved title");
++    renderModal({ ...options, visible: false });
++    renderModal(options);
++    expect(queryInput()?.value).toBe("Original title");
++    expect(querySubmit()?.disabled).toBe(true);
++  });
++
+   it("calls onClose when AdaptiveModalSheet's close prop fires (cancel button / backdrop delegated)", () => {
+     const onClose = vi.fn();
+     const onSubmit = vi.fn();
+diff --git a/packages/app/src/components/rename-modal.tsx b/packages/app/src/components/rename-modal.tsx
+index 85043de..009a23f 100644
+--- a/packages/app/src/components/rename-modal.tsx
++++ b/packages/app/src/components/rename-modal.tsx
+@@ -38,32 +38,33 @@ export function AdaptiveRenameModal({
+ }: AdaptiveRenameModalProps) {
+   const { t } = useTranslation();
+   const [draft, setDraft] = useState(initialValue);
++  const [draftRevision, setDraftRevision] = useState(0);
+   const [error, setError] = useState<string | null>(null);
+   const [isPending, setIsPending] = useState(false);
+-  const inputRef = useRef<EditingTextInputHandle>(null);
++  const [input, setInput] = useState<EditingTextInputHandle | null>(null);
++  const selectInitialText = useRef(true);
+ 
+   useEffect(() => {
+     if (!visible) return;
++    selectInitialText.current = true;
+     setDraft(initialValue);
++    setDraftRevision((revision) => revision + 1);
+     setError(null);
+     setIsPending(false);
+   }, [visible, initialValue]);
+ 
+   useEffect(() => {
+-    if (!visible) return;
+-    const length = initialValue.length;
++    if (!visible || !input) return;
+     const timeout = setTimeout(() => {
+-      const node = inputRef.current;
+-      if (!node) return;
+-      node.focus();
+-      if (isWeb && node instanceof HTMLInputElement) {
+-        node.setSelectionRange(0, length);
+-      } else if (!isWeb && length > 0) {
+-        node.replaceText(node.getText(), { start: 0, end: length });
+-      }
++      input.focus();
++      if (!selectInitialText.current) return;
++      selectInitialText.current = false;
++      const selection = { start: 0, end: initialValue.length };
++      if (isWeb) input.setSelection(selection);
++      else if (selection.end > 0) input.replaceText(input.getText(), selection);
+     }, 50);
+     return () => clearTimeout(timeout);
+-  }, [visible, initialValue]);
++  }, [input, visible, initialValue]);
+ 
+   const computeError = useCallback(
+     (value: string): string | null => {
+@@ -125,8 +126,10 @@ export function AdaptiveRenameModal({
+     >
+       <View style={styles.body}>
+         <AdaptiveTextInput
+-          ref={inputRef}
+-          initialValue={initialValue}
++          ref={setInput}
++          // Changing presentation remounts the field while the rename session stays open.
++          initialValue={draft}
++          resetKey={draftRevision}
+           onChangeText={handleChange}
+           placeholder={placeholder}
+           autoCapitalize="none"
+diff --git a/packages/app/src/components/ui/isolated-bottom-sheet-modal/visibility-tracker.test.ts b/packages/app/src/components/ui/isolated-bottom-sheet-modal/visibility-tracker.test.ts
+index ae2cb5c..ec0da15 100644
+--- a/packages/app/src/components/ui/isolated-bottom-sheet-modal/visibility-tracker.test.ts
++++ b/packages/app/src/components/ui/isolated-bottom-sheet-modal/visibility-tracker.test.ts
+@@ -291,3 +291,35 @@ it("does not cancel the owner's editor when the compact sheet leaves the tree on
+   expect(context.closeCount()).toBe(0);
+   expect(context.backPress.press()).toBe(false);
+ });
++
++it("opens a fresh compact sheet after closing the same editor from its desktop presentation", () => {
++  const context = setup();
++  const { tracker } = context;
++  openSheet(context);
++  tracker.attachController(null);
++  tracker.syncDesired({ visible: true, isEnabled: false });
++  tracker.handleSheetDismiss();
++
++  tracker.syncDesired({ visible: false, isEnabled: false });
++  const replacement = new FakeBottomSheet();
++  tracker.attachController(replacement);
++  tracker.syncDesired({ visible: false, isEnabled: true });
++  expect(replacement.events).toEqual([]);
++
++  tracker.syncDesired({ visible: true, isEnabled: true });
++  expect(replacement.events).toEqual([{ type: "present" }]);
++  expect(context.closeCount()).toBe(0);
++});
++
++it("resets a disabled presentation even when the controller detaches after being disabled", () => {
++  const context = setup();
++  const { tracker } = context;
++  openSheet(context);
++  tracker.syncDesired({ visible: true, isEnabled: false });
++  tracker.attachController(null);
++
++  const replacement = new FakeBottomSheet();
++  tracker.attachController(replacement);
++  tracker.syncDesired({ visible: true, isEnabled: true });
++  expect(replacement.events).toEqual([{ type: "present" }]);
++});
+diff --git a/packages/app/src/components/ui/isolated-bottom-sheet-modal/visibility-tracker.ts b/packages/app/src/components/ui/isolated-bottom-sheet-modal/visibility-tracker.ts
+index bf867d0..a396e99 100644
+--- a/packages/app/src/components/ui/isolated-bottom-sheet-modal/visibility-tracker.ts
++++ b/packages/app/src/components/ui/isolated-bottom-sheet-modal/visibility-tracker.ts
+@@ -54,9 +54,14 @@ export function createBottomSheetVisibilityTracker(opts: {
+     syncBackPress();
+   }
+ 
++  function resetPresentation(): void {
++    hasNotifiedClose = false;
++    setPhase("closed");
++  }
++
+   /** Holds the Back press for exactly the window the sheet is on screen, and no longer. */
+   function syncBackPress(): void {
+-    const wantsBackPress = phase === "presented" && controller !== null;
++    const wantsBackPress = phase === "presented" && controller !== null && isEnabled !== false;
+     if (wantsBackPress === (releaseBackPress !== null)) return;
+     if (!wantsBackPress) {
+       releaseBackPress?.();
+@@ -93,6 +98,10 @@ export function createBottomSheetVisibilityTracker(opts: {
+   return {
+     attachController(next) {
+       controller = next;
++      if (!next && isEnabled === false) {
++        resetPresentation();
++        return;
++      }
+       // A sheet that left the tree cannot answer, so it lets go of the press without changing
+       // phase: the parent has not acknowledged the dismissal yet.
+       syncBackPress();
+@@ -103,26 +112,32 @@ export function createBottomSheetVisibilityTracker(opts: {
+     syncDesired(next) {
+       visible = next.visible;
+       isEnabled = next.isEnabled;
+-      if (isEnabled === false) return;
++      if (isEnabled === false) {
++        // A change to the desktop presentation ends this controller's lifetime.
++        // A ref detach by itself can still be part of the owner's pending close.
++        if (controller === null) resetPresentation();
++        else syncBackPress();
++        return;
++      }
+       if (visible) {
+         present();
+         return;
+       }
+       if (phase === "dismissing") {
+-        setPhase("closed");
+-        hasNotifiedClose = false;
++        resetPresentation();
+         return;
+       }
+       dismiss();
+     },
+     handleSheetIndexChange(index) {
++      if (!controller || isEnabled === false) return;
+       if (index !== -1) {
+         if (phase === "presenting" || phase === "dismissing") {
+           setPhase("presented");
+         }
+         // A dismiss sent before the sheet measured its layout is dropped, and the sheet still
+         // finishes opening. The owner wants it hidden, so it goes again.
+-        if (!visible && isEnabled !== false) {
++        if (!visible) {
+           dismiss();
+         }
+         return;
+@@ -134,14 +149,13 @@ export function createBottomSheetVisibilityTracker(opts: {
+     handleSheetDismiss() {
+       // Portal cleanup reports dismissal after the sheet leaves the tree. It is
+       // presentation teardown, so the owner keeps its desired state.
+-      if (!controller) return;
++      if (!controller || isEnabled === false) return;
+       if (visible) {
+         setPhase("dismissing");
+         notifyClose();
+         return;
+       }
+-      setPhase("closed");
+-      hasNotifiedClose = false;
++      resetPresentation();
+     },
+   };
+ }
+diff --git a/packages/app/src/components/ui/isolated-bottom-sheet-modal/visible-frame.tsx b/packages/app/src/components/ui/isolated-bottom-sheet-modal/visible-frame.tsx
+index 2a5babd..6b5f3a5 100644
+--- a/packages/app/src/components/ui/isolated-bottom-sheet-modal/visible-frame.tsx
++++ b/packages/app/src/components/ui/isolated-bottom-sheet-modal/visible-frame.tsx
+@@ -40,9 +40,12 @@ export function SheetVisibleFrame({
+   children,
+   footer,
+   safeAreaInset = "footer",
++  focusScopeRef,
+ }: {
+   children: ReactNode;
+   footer?: ReactNode;
++  /** Attach the web overlay scope to the visible frame, including the footer. */
++  focusScopeRef?: (node: unknown) => void;
+   /**
+    * Where bottom safe-area clearance is applied:
+    * - `"footer"` (default): pads the frame whenever `footer` is present.
+@@ -85,7 +88,13 @@ export function SheetVisibleFrame({
+     safeAreaBottom,
+   ]);
+   return (
+-    <Animated.View style={[styles.frame, visibleStyle]}>
++    <Animated.View
++      ref={focusScopeRef}
++      role={focusScopeRef ? "dialog" : undefined}
++      aria-modal={focusScopeRef ? true : undefined}
++      tabIndex={focusScopeRef ? -1 : undefined}
++      style={[styles.frame, visibleStyle]}
++    >
+       <View style={styles.body}>{children}</View>
+       {footer}
+     </Animated.View>
+diff --git a/packages/app/src/keyboard/internal/overlay-contract.ts b/packages/app/src/keyboard/internal/overlay-contract.ts
+index 61e8510..5166b9c 100644
+--- a/packages/app/src/keyboard/internal/overlay-contract.ts
++++ b/packages/app/src/keyboard/internal/overlay-contract.ts
+@@ -15,4 +15,6 @@ export interface OverlayRegistration {
+    */
+   restoreFocusRef?: RefObject<unknown>;
+   manageFocus?: boolean;
++  /** Pause app shortcuts while this web overlay owns keyboard input. */
++  blockBackgroundShortcuts?: boolean;
+ }
+diff --git a/packages/app/src/keyboard/internal/overlay-registration.web.ts b/packages/app/src/keyboard/internal/overlay-registration.web.ts
+index 2674a50..dfaf2ba 100644
+--- a/packages/app/src/keyboard/internal/overlay-registration.web.ts
++++ b/packages/app/src/keyboard/internal/overlay-registration.web.ts
+@@ -46,6 +46,7 @@ interface WebOverlayEntry {
+   getKeys: () => readonly string[];
+   getScope: () => HTMLElement | null;
+   getKeyHandler: () => WebOverlayKeyHandler;
++  blocksBackgroundShortcuts: () => boolean;
+   restoreFocus: FocusTarget | null;
+   openerElement: Element | null;
+   manageFocus: boolean;
+@@ -79,6 +80,7 @@ function getFocusableElements(scope: HTMLElement): HTMLElement[] {
+     (element) =>
+       element.getAttribute("aria-hidden") !== "true" &&
+       !element.hasAttribute("hidden") &&
++      element.tabIndex >= 0 &&
+       element.getClientRects().length > 0,
+   );
+ }
+@@ -91,10 +93,7 @@ function focusFirstElement(scope: HTMLElement): void {
+   (first ?? scope).focus();
+ }
+ 
+-function handleWebOverlayFocus(event: FocusEvent): void {
+-  const top = getTopWebOverlay();
+-  const scope = top?.getScope();
+-  if (!top?.manageFocus || !scope || scope.contains(event.target as Node)) return;
++function requestWebOverlayFocusCheck(): void {
+   if (webOverlayFocusCheckQueued) return;
+ 
+   // React can autofocus a child before its parent scope ref attaches. Defer
+@@ -111,6 +110,13 @@ function handleWebOverlayFocus(event: FocusEvent): void {
+   });
+ }
+ 
++function handleWebOverlayFocus(event: FocusEvent): void {
++  const top = getTopWebOverlay();
++  const scope = top?.getScope();
++  if (!top?.manageFocus || !scope || scope.contains(event.target as Node)) return;
++  requestWebOverlayFocusCheck();
++}
++
+ /**
+  * Gives the top painted overlay first refusal on a key before app-wide shortcuts run.
+  * The window listener below is the fallback for keys nobody routes through the shortcut engine.
+@@ -123,29 +129,36 @@ function dispatchOverlayEntry(entry: WebOverlayEntry, event: KeyboardInputEvent)
+ 
+   const top = entry;
+   const scope = entry.getScope();
+-  if (!scope) return top.getKeyHandler()(event);
+ 
+   // An overlay that declares Tab owns it (the command center rotates its tabs); the focus trap
+   // only moves focus for overlays that leave Tab alone.
+-  if (top.manageFocus && event.key === "Tab" && !top.getKeys().includes("Tab")) {
++  if (scope && top.manageFocus && event.key === "Tab" && !top.getKeys().includes("Tab")) {
+     const focusable = getFocusableElements(scope);
+     const first = focusable[0];
+     const last = focusable[focusable.length - 1];
+     const active = document.activeElement;
+-    const shouldWrapBackward = event.shiftKey && (!scope.contains(active) || active === first);
+-    const shouldWrapForward = !event.shiftKey && (!scope.contains(active) || active === last);
+-    if (shouldWrapBackward || shouldWrapForward) {
++    const boundary = event.shiftKey ? first : last;
++    if (!scope.contains(active) || active === scope || active === boundary) {
+       event.preventDefault();
+       event.stopPropagation();
+-      (shouldWrapBackward ? last : first)?.focus();
+-      if (!first) scope.focus();
++      const destination = event.shiftKey ? last : first;
++      (destination ?? scope).focus();
+       return true;
+     }
+   }
+ 
+-  if (!top.getKeyHandler()(event)) return false;
+-  event.stopPropagation();
+-  return true;
++  if (top.getKeyHandler()(event)) {
++    event.stopPropagation();
++    return true;
++  }
++  // A portaled modal can open before its frame mounts, or lose its scope during a resize.
++  // Prevent keys from acting on the old focus target while the new scope takes over.
++  if (top.blocksBackgroundShortcuts() && !scope?.contains(document.activeElement)) {
++    event.preventDefault();
++    requestWebOverlayFocusCheck();
++    return true;
++  }
++  return false;
+ }
+ 
+ function handleWebOverlayKeyDown(event: KeyboardEvent): void {
+@@ -171,6 +184,9 @@ function addWebOverlay(entry: WebOverlayEntry): (options?: RemoveWebOverlayOptio
+     getLayer: entry.getLayer,
+     getKeys: entry.getKeys,
+     onKeyDown: (event) => dispatchOverlayEntry(entry, event),
++    get blockBackgroundShortcuts() {
++      return entry.blocksBackgroundShortcuts();
++    },
+   };
+   focusEntries.set(registration, entry);
+   const remove = overlays.register(registration);
+@@ -246,12 +262,14 @@ export function useOverlayRegistration({
+   onKeyDown,
+   manageFocus = true,
+   restoreFocusRef: preferredRestoreFocusRef,
++  blockBackgroundShortcuts = false,
+ }: OverlayRegistration) {
+   const scopeRef = useRef<HTMLElement | null>(null);
+   const keysRef = useRef(keys);
+   keysRef.current = keys;
+   const layerRef = useRef(layer);
+   const keyHandlerRef = useRef(onKeyDown);
++  const blockBackgroundShortcutsRef = useRef(blockBackgroundShortcuts);
+   const capturedRestoreFocusRef = useRef<FocusTarget | null>(null);
+   const capturedOpenerElementRef = useRef<Element | null>(null);
+   const removeEntryRef = useRef<((options?: RemoveWebOverlayOptions) => void) | null>(null);
+@@ -263,6 +281,7 @@ export function useOverlayRegistration({
+   activeRef.current = active;
+   layerRef.current = layer;
+   keyHandlerRef.current = onKeyDown;
++  blockBackgroundShortcutsRef.current = blockBackgroundShortcuts;
+   if (active && !wasActiveRef.current && typeof document !== "undefined") {
+     const activeElement =
+       typeof HTMLElement !== "undefined" && document.activeElement instanceof HTMLElement
+@@ -302,6 +321,7 @@ export function useOverlayRegistration({
+       getKeys: () => keysRef.current,
+       getScope: () => scopeRef.current,
+       getKeyHandler: () => keyHandlerRef.current,
++      blocksBackgroundShortcuts: () => blockBackgroundShortcutsRef.current,
+       restoreFocus: capturedRestoreFocusRef.current,
+       openerElement: capturedOpenerElementRef.current,
+       manageFocus,
+@@ -333,6 +353,7 @@ export function useOverlayRegistration({
+       // Host refs attach before descendant layout effects and autofocus. Register
+       // here so the previous overlay cannot redirect that pending focus.
+       syncRegistration();
++      if (blockBackgroundShortcutsRef.current) requestWebOverlayFocusCheck();
+     },
+     [syncRegistration],
+   );
+diff --git a/packages/app/src/keyboard/internal/overlays.ts b/packages/app/src/keyboard/internal/overlays.ts
+index 150842f..9baba58 100644
+--- a/packages/app/src/keyboard/internal/overlays.ts
++++ b/packages/app/src/keyboard/internal/overlays.ts
+@@ -9,6 +9,7 @@ export interface OverlayEntry {
+   getLayer(): number;
+   getKeys(): readonly string[];
+   onKeyDown(event: KeyboardInputEvent): boolean;
++  blockBackgroundShortcuts?: boolean;
+ }
+ export function createOverlayRegistry() {
+   const entries: OverlayEntry[] = [];
+@@ -26,6 +27,7 @@ export function createOverlayRegistry() {
+     getTop,
+     getKeys: () => getTop()?.getKeys() ?? [],
+     hasActive: () => entries.length > 0,
++    blocksBackgroundShortcuts: () => entries.some((entry) => entry.blockBackgroundShortcuts),
+     subscribe(listener: () => void) {
+       listeners.add(listener);
+       return () => {
+diff --git a/packages/app/src/keyboard/internal/pipeline.ts b/packages/app/src/keyboard/internal/pipeline.ts
+index 297cb7e..698a8af 100644
+--- a/packages/app/src/keyboard/internal/pipeline.ts
++++ b/packages/app/src/keyboard/internal/pipeline.ts
+@@ -34,6 +34,10 @@ export function createKeyboardPipeline(options: KeyboardPipelineOptions) {
+     keyDown(input: KeyboardSourceInput): boolean {
+       const event = input.event;
+       if (options.overlays.dispatch(event)) return true;
++      if (options.overlays.blocksBackgroundShortcuts()) {
++        if (chord.step !== 0) reset();
++        return false;
++      }
+       if (event.isComposing || event.key === "Process" || options.isCapturing()) return false;
+       if (options.beforeResolve && !options.beforeResolve(input)) return false;
+       const previous = chord;
