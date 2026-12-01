@@ -1,5 +1,46 @@
 # OH-Paseo 交接文档
 
+## 当前交接（2026-12-01）
+
+原版 `0.18.2 / 1000014` 已完成移植并在 Mate 90 Pro API 26 模拟器通过 **Claude 代理端到端复验**。上游基线 [Paseo v0.18.2](https://github.com/getpaseo/paseo/releases/tag/v0.18.2)，提交 `7762ce06398a365a31befd507da9319d0175b6b6`。云智工坊仍为 `0.16.2 / 1000012`，未变。
+
+### 补丁迁移方法（本轮新增）
+
+补丁链迁移改用 **git rebase 法**：把 0.18.1 基线与 14 个补丁逐个 commit 成链，rebase 到 0.18.2 基线，再重新导出补丁文件。上游 0.18.2 与补丁只在一处冲突（`composer/input/input.tsx`，上游新增 `showFocusBorder`/`inputWrapperFocused` 与 0014 补丁相邻插入，双方保留即可）。`web/patches/0.18.2/` 现有 8 个版本专属补丁（0009/0011/0012/0014 重新生成，0002/0005/0006/0008/0013 沿用），加 5 个共享补丁共 13 个。补丁链验证方式：干净 0.18.2 + 补丁链与 rebase 树逐字节比对一致。
+
+**复杂度上限冲突（重要）**：上游 0.18.2 的 `MessageInput`/`AdaptiveModalSheet` 恰好达到 oxlint complexity 上限 20，鸿蒙补丁再加分枝必然超标。解法是把分支逻辑提取为纯函数（`resolveShowInputFocusBorder`、`resolveDictationStartErrorKey`、`computeFocusHintVisible`、`resolveModalLayerActive`、`resolveWebPortalEnabled`），修复已并入 0013/0014 补丁。注意参数名不能遮蔽模块级 `isWeb`/`isHarmonyApp`；oxlint 只计直接作用域的 `&&`/`||`/`??`/`?.`/三元/if，嵌套回调内不计。
+
+迁移后 90 项定向 vitest + 27 项 daemon-endpoints 全过，app typecheck 零错误，72 个补丁文件 oxlint 0 错误 0 警告。补丁链不涉及新依赖与新的 EXPO_PUBLIC 变量。
+
+### 端到端验证矩阵（全部通过）
+
+| 验证场景 | 结果 |
+| --- | --- |
+| 直连主机 | `localhost:6771` 一次进入 open-project，欢迎页显示 v0.18.2 与新蝴蝶图标 |
+| 新模型选择器（0.18.2 重点） | per-provider 分组列表渲染正常，跨供应商搜索「haiku」定位并选中 Haiku 4.5，权限模式选项完整 |
+| 中文会话往返 | 两轮中文消息正常收发，Markdown/inline code/中文 diff 渲染正确 |
+| 权限审批 | Bash/Write/Edit 审批卡逐张 Accept，代理继续执行 |
+| 文件落盘 | `hello-0182.txt` 与 `numbers.txt` 内容与指令逐字节一致（第二轮为 steering 改写结果） |
+| **流式 steering（0.18.2 新功能）** | 执行中按钮变为「Send and steer」，插话后 agent 放弃原方案、按新指令直接写数字列表 |
+| Git Changes 面板 | `hello-0182.txt` +1 行中文 diff 高亮正确 |
+| Files 面板（0.18.2 重写） | 文件树渲染、搜索过滤「hello」只留匹配项、行内图标正常 |
+| 文件查看器与操作菜单 | bottom sheet 打开，行号/字节数正确；「…」菜单触屏可达，含 Reveal in Files / Download / Copy path / Copy relative path |
+| Copy path（非安全上下文） | 点击出现「Copied Relative path」toast——0.18.2 的剪贴板修复在 `paseo://` 自定义 scheme 下生效 |
+| Download | 点击出现「Download complete」toast，应用内流程无报错 |
+| 冷启动恢复 | force-stop 重启后自动恢复同一工作区会话与全部历史（IndexedDB v1→v2 迁移路径无异常） |
+| JS 控制台 | 全程无异常、无 error 级日志 |
+
+证据截图：[会话与中文回复](evidence/paseo-0.18.2-session-done.jpeg)、[Changes 面板](evidence/paseo-0.18.2-explorer.jpeg)、[文件操作菜单](evidence/paseo-0.18.2-file-actions.jpeg)、[文件搜索](evidence/paseo-0.18.2-file-search.jpeg)。
+
+### 「bottom-sheet 冻结」虚惊一场（调试要点）
+
+测试中途曾观察到 Agent settings 弹层关闭动画以龟速渐近爬行、永不卸载、面板内点击全部失效。**根因不是代码**：模拟器自动锁屏后应用退到后台，ArkWeb 暂停整个 WebView 的 JS 计时器与 rAF，reanimated 弹簧动画被冻结在中途。`power-shell timeout -o 86400000` 覆盖模拟器熄屏时间后，弹层 1 秒内正常开关，全部点击响应恢复。教训：**模拟器 UI 测试前先 `power-shell wakeup` + 覆盖熄屏时间 + `uitest uiInput swipe` 解锁**；遇到界面「冻结」先查 `document.visibilityState` 和 rAF 是否在走，再怀疑代码。
+
+### 发布产物
+
+- 调试 HAP（已签名）：`artifacts/OH-Paseo-0.18.2-universal-debug.hap`（本轮模拟器验证所用）
+- 发布 HAP（未签名）：`artifacts/OH-Paseo-0.18.2-universal-release-unsigned.hap`，SHA-256 `04fa50b358c1cead036d23249fffc85be44e981e9d027dc744d24989b55c95a7`，`0.18.2 / 1000014`，无签名块；43 个 rawfile web 资源与 `runtime/verified-paseo-0.18.2` 快照逐字节一致（`index.html` 差异仅为管线注入 `/__native/capabilities.js`，预期内）。
+
 ## 当前交接（2026-11-30）
 
 原版 `0.18.1 / 1000013` 已在 Mate 90 Pro API 26 模拟器完成 **Claude 代理端到端验证**：真实 daemon 驱动 `claude` CLI，应用界面完成全部交互。本轮验证了 11 月 28 日遗留的「真实 AI 会话」空白。
