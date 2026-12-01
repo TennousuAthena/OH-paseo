@@ -1,6 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { abilityAccessCtrl, common } from '@kit.AbilityKit';
+import { abilityAccessCtrl, common, ConfigurationConstant } from '@kit.AbilityKit';
 import { url } from '@kit.ArkTS';
 import { window, promptAction } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -33,11 +33,19 @@ struct Paseo {
   private readonly appUrl: string = `${APP_ORIGIN}/`;
   @State loadError: string = '';
   @State progress: number = 0;
+  // Matches the web page background so relayout races (rotation, window
+  // resize) never expose a white native layer beneath the web texture.
+  @State webBackdrop: string = '#ffffff';
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     webview.WebviewController.setWebDebuggingAccess(context.applicationInfo.debug);
     this.unsubscribePush = harmonyPush.subscribe(() => this.emitPushChange());
+    // Paseo follows the system theme by default; the first system-bar sync
+    // corrects this within a second when the user picked another palette.
+    if (context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK) {
+      this.webBackdrop = '#181b1a';
+    }
   }
 
   aboutToDisappear(): void {
@@ -190,21 +198,43 @@ struct Paseo {
         while (e) {
           const c = getComputedStyle(e).backgroundColor.match(/[\\d.]+/g);
           if (c && (c.length < 4 || Number(c[3]) > 0.5)) {
-            return Number(c[0]) * .299 + Number(c[1]) * .587 + Number(c[2]) * .114 < 150 ? 'dark' : 'light';
+            const tone = Number(c[0]) * .299 + Number(c[1]) * .587 + Number(c[2]) * .114 < 150 ? 'dark' : 'light';
+            return tone + '|' + Math.round(Number(c[0])) + ',' + Math.round(Number(c[1])) + ',' + Math.round(Number(c[2]));
           }
           e = e.parentElement;
         }
-        return 'light';
+        // Transparent layers mean "not painted yet"; keep the previous
+        // backdrop instead of falling back to white, which flashes in dark mode.
+        return '';
       })()`);
-      const color = result.includes('dark') ? '#ffffff' : '#000000';
-      if (color !== this.barColor) {
-        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-        const mainWindow = await window.getLastWindow(context);
-        await mainWindow.setWindowSystemBarProperties({
-          statusBarContentColor: color,
-          navigationBarContentColor: color
-        });
-        this.barColor = color;
+      // runJavaScript returns the string JSON-quoted; strip quotes before parsing.
+      const probe = result.replace(/"/g, '');
+      const rgb = probe.split('|')[1];
+      const rgbMatch = rgb?.match(/^(\d{1,3}),(\d{1,3}),(\d{1,3})$/);
+      if (rgbMatch) {
+        const color = probe.startsWith('dark') ? '#ffffff' : '#000000';
+        if (color !== this.barColor) {
+          const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+          const mainWindow = await window.getLastWindow(context);
+          await mainWindow.setWindowSystemBarProperties({
+            statusBarContentColor: color,
+            navigationBarContentColor: color
+          });
+          this.barColor = color;
+        }
+        const backdrop = `rgb(${rgb})`;
+        if (backdrop !== this.webBackdrop) {
+          this.webBackdrop = backdrop;
+          hilog.info(DOMAIN, TAG, `web backdrop updated: %{public}s`, backdrop);
+          try {
+            const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+            const mainWindow = await window.getLastWindow(context);
+            const hex = '#' + rgbMatch.slice(1).map((part) => Number(part).toString(16).padStart(2, '0')).join('');
+            mainWindow.setWindowBackgroundColor(hex);
+          } catch (_) {
+            // Window background sync is cosmetic; never break the bar sync loop.
+          }
+        }
       }
     } catch (_) {
       // The Web controller may not be attached during launch or navigation.
@@ -381,6 +411,9 @@ struct Paseo {
         }
         Web({ src: this.appUrl, controller: this.controller })
           .layoutWeight(1).width('100%')
+          // ArkWeb repaints a frame behind the UI relayout when the window
+          // rotates; this node fills that gap with the page tone instead.
+          .backgroundColor(this.webBackdrop)
           // Let the page paint beneath the system bars. ArkWeb exposes their
           // insets through CSS env(), which Paseo already uses for controls.
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
@@ -431,6 +464,6 @@ struct Paseo {
             this.loadError = '网页进程已退出，请重新加载以恢复会话。';
           })
       }.layoutWeight(1).width('100%')
-    }.width('100%').height('100%').backgroundColor('#ffffff')
+    }.width('100%').height('100%').backgroundColor(this.webBackdrop)
   }
 }

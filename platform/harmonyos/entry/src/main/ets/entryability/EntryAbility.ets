@@ -1,4 +1,4 @@
-import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
@@ -37,6 +37,17 @@ export default class EntryAbility extends UIAbility {
       if (err.code) {
         hilog.error(DOMAIN, TAG, `loadContent failed: ${JSON.stringify(err)}`);
         return;
+      }
+      // The compositor shows the window background while the UI relayouts
+      // during rotation; leaving it at the default white flashes in dark mode.
+      // Paseo follows the system theme by default and the page-level sync in
+      // Paseo.ets keeps this aligned with the live web palette afterwards.
+      try {
+        const dark = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+        windowStage.getMainWindowSync().setWindowBackgroundColor(dark ? '#FF181B1A' : '#FFFFFFFF');
+        hilog.info(DOMAIN, TAG, `window background set, dark=${dark}`);
+      } catch (cause) {
+        hilog.warn(DOMAIN, TAG, `setWindowBackgroundColor failed: ${JSON.stringify(cause)}`);
       }
       hilog.info(DOMAIN, TAG, 'loadContent succeeded');
     });
