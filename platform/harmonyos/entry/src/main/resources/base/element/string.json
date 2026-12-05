@@ -6,6 +6,15 @@
     { "name": "EntryAbility_label", "value": "Paseo" },
     { "name": "dialog_cancel", "value": "Cancel" },
     { "name": "dialog_confirm", "value": "Confirm" },
-    { "name": "microphone_permission_reason", "value": "Record your voice for dictation and voice mode." }
+    { "name": "download_saved_title", "value": "Saved to Downloads" },
+    { "name": "download_folder", "value": "Files › Download" },
+    { "name": "download_open", "value": "Open" },
+    { "name": "download_done", "value": "Done" },
+    { "name": "download_failed", "value": "Could not save the file." },
+    { "name": "preview_failed", "value": "Could not open the preview." },
+    {
+      "name": "microphone_permission_reason",
+      "value": "Record your voice for dictation and voice mode."
+    }
   ]
 }

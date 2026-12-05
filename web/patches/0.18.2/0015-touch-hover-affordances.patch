@@ -1,0 +1,1005 @@
+diff --git a/packages/app/src/components/attachment-pill.tsx b/packages/app/src/components/attachment-pill.tsx
+index aaa59e0..3255e2f 100644
+--- a/packages/app/src/components/attachment-pill.tsx
++++ b/packages/app/src/components/attachment-pill.tsx
+@@ -2,8 +2,7 @@ import { type ReactNode, useCallback, useMemo, useState } from "react";
+ import { Image, Pressable, Text, View } from "react-native";
+ import { StyleSheet, withUnistyles } from "react-native-unistyles";
+ import { X } from "lucide-react-native";
+-import { isNative } from "@/constants/platform";
+-import { useIsCompactFormFactor } from "@/constants/layout";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import type { AttachmentMetadata } from "@/attachments/types";
+ import { useAttachmentPreviewUrl } from "@/attachments/use-attachment-preview-url";
+ import type { Theme } from "@/styles/theme";
+@@ -31,10 +30,9 @@ export function AttachmentPill({
+   testID,
+   children,
+ }: AttachmentPillProps) {
+-  const isCompact = useIsCompactFormFactor();
+   const [isBodyHovered, setIsBodyHovered] = useState(false);
+   const [isCloseHovered, setIsCloseHovered] = useState(false);
+-  const alwaysShow = isNative || isCompact;
++  const alwaysShow = useAlwaysShowHoverControls();
+   const showRemove = alwaysShow || isBodyHovered || isCloseHovered;
+   const closeButtonStyle = useMemo(
+     () => [styles.closeButton, !showRemove && styles.closeButtonHidden],
+diff --git a/packages/app/src/components/context-window-meter.tsx b/packages/app/src/components/context-window-meter.tsx
+index a1bd689..1f8b857 100644
+--- a/packages/app/src/components/context-window-meter.tsx
++++ b/packages/app/src/components/context-window-meter.tsx
+@@ -12,7 +12,8 @@ import { useTranslation } from "react-i18next";
+ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+-import { isNative } from "@/constants/platform";
++import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
++import { isNative, isWeb } from "@/constants/platform";
+ import type { AgentMetric } from "@getpaseo/protocol/agent-types";
+ import { useHostReportsUsage } from "@/usage";
+ import type { Theme } from "@/styles/theme";
+@@ -171,8 +172,11 @@ export function ContextWindowMeter({
+   const showsUsage = useHostReportsUsage(serverId);
+   const isWide = showsUsage || sessionMetrics.length > 0;
+   const popoverWidth = Math.min(USAGE_POPOVER_WIDTH, width - 24);
+-  // Compact screens open the details in a sheet, which can hold a pressable Refresh.
++  // Compact screens and touch browsers open the details in a sheet, which can hold a pressable
++  // Refresh.
+   const isCompact = useIsCompactFormFactor();
++  const { finePointer } = usePointerCapabilities();
++  const opensSheet = isCompact || (isWeb && !finePointer);
+   const [isSheetOpen, setIsSheetOpen] = useState(false);
+   const openSheet = useCallback(() => setIsSheetOpen(true), []);
+   const closeSheet = useCallback(() => setIsSheetOpen(false), []);
+@@ -220,7 +224,7 @@ export function ContextWindowMeter({
+     ? t("contextWindow.accessibility", { percentage: context.percentage })
+     : t("contextWindow.accessibilityNoData");
+ 
+-  if (isCompact) {
++  if (opensSheet) {
+     return (
+       <>
+         <Pressable
+diff --git a/packages/app/src/components/highlighted-code-block.tsx b/packages/app/src/components/highlighted-code-block.tsx
+index 6a5aa64..11d1871 100644
+--- a/packages/app/src/components/highlighted-code-block.tsx
++++ b/packages/app/src/components/highlighted-code-block.tsx
+@@ -4,8 +4,8 @@ import * as Clipboard from "expo-clipboard";
+ import { useTranslation } from "react-i18next";
+ import type { HighlightToken } from "@getpaseo/highlight";
+ import { BlockCopyButton } from "@/components/markdown/block-copy-button";
+-import { isNative, isWeb } from "@/constants/platform";
+-import { useIsCompactFormFactor } from "@/constants/layout";
++import { isWeb } from "@/constants/platform";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { syntaxTokenStyleFor } from "@/styles/syntax-token-styles";
+ import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
+ import { highlightToKeyedLines, type KeyedLine } from "@/utils/highlight-cache";
+@@ -87,11 +87,11 @@ export const HighlightedCodeBlock = React.memo(function HighlightedCodeBlock({
+   );
+ 
+   const { t } = useTranslation();
+-  const isCompact = useIsCompactFormFactor();
++  const alwaysShowControls = useAlwaysShowHoverControls();
+   const [isHovered, setIsHovered] = useState(false);
+   const handlePointerEnter = useCallback(() => setIsHovered(true), []);
+   const handlePointerLeave = useCallback(() => setIsHovered(false), []);
+-  const controlsVisible = isHovered || isNative || isCompact;
++  const controlsVisible = isHovered || alwaysShowControls;
+   // Copy the code without its trailing blank lines. A fence body ends in a newline,
+   // and ends in more than one when the author left a blank line before the closing
+   // fence; pasting any of them into a terminal runs the last line.
+diff --git a/packages/app/src/components/markdown/quote-block.web.tsx b/packages/app/src/components/markdown/quote-block.web.tsx
+index 726ea60..280bacb 100644
+--- a/packages/app/src/components/markdown/quote-block.web.tsx
++++ b/packages/app/src/components/markdown/quote-block.web.tsx
+@@ -6,6 +6,7 @@ import { createElementClipboardContent } from "@/assistant-selection-copy/conten
+ import { smallIconButtonChromeFrameSize } from "@/components/ui/icon-button-chrome";
+ import { paneContentToolbarIconSize } from "@/components/ui/pane-content-toolbar";
+ import { useIsCompactFormFactor } from "@/constants/layout";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { writeClipboardContent } from "@/utils/rich-clipboard";
+ import { getDefaultMarkdownClipboardEnvironment } from "@/utils/rich-clipboard-default-environment";
+ import { BlockCopyButton, blockCopyGlyphInset } from "./block-copy-button";
+@@ -15,10 +16,10 @@ interface WebBlockquoteProps extends BlockquoteRendererProps {
+ }
+ 
+ /**
+- * Room the quote reserves so the control never covers its text. Compact layouts always
+- * show the control, so it gets a band above the body and the text keeps the full width.
+- * Wide layouts reveal it on hover, where a band would leave an empty strip above every
+- * quote, so the text wraps short of it instead.
++ * Room the quote reserves so the control never covers its text. A compact layout is too
++ * narrow to give up a column, so the control gets a band above the body and the text keeps
++ * the full width. A wide layout wraps the text short of it instead: with a mouse the control
++ * is hidden until hover, and a band would leave an empty strip above every quote.
+  */
+ function copyRoom(compact: boolean, glyphInset: number) {
+   if (compact) {
+@@ -34,6 +35,7 @@ export const WebBlockquote = withUnistyles(
+     const quote = useRef<HTMLQuoteElement>(null);
+     const [hovered, setHovered] = useState(false);
+     const compact = useIsCompactFormFactor();
++    const alwaysShowCopy = useAlwaysShowHoverControls();
+     const enter = useCallback(() => setHovered(true), []);
+     const leave = useCallback(() => setHovered(false), []);
+     const style = useMemo(
+@@ -60,7 +62,7 @@ export const WebBlockquote = withUnistyles(
+       >
+         <BlockCopyButton
+           onCopy={copy}
+-          visible={hovered || compact}
++          visible={hovered || alwaysShowCopy}
+           label={t("message.actions.copyQuote")}
+         />
+         {children}
+diff --git a/packages/app/src/components/message.tsx b/packages/app/src/components/message.tsx
+index adbd234..3b39464 100644
+--- a/packages/app/src/components/message.tsx
++++ b/packages/app/src/components/message.tsx
+@@ -23,6 +23,8 @@ import {
+ import { TaskListRow } from "@/components/task-list-row";
+ import { LoadingSpinner } from "@/components/ui/loading-spinner";
+ import { useIsCompactFormFactor } from "@/constants/layout";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
++import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
+ import { isNative, isWeb } from "@/constants/platform";
+ import { useRevealedText, type MarkdownPhase } from "@/hooks/use-revealed-text";
+ import { ICON_SIZE, type Theme } from "@/styles/theme";
+@@ -504,7 +506,7 @@ export const UserMessage = memo(function UserMessage({
+   isPending = false,
+   disableOuterSpacing,
+ }: UserMessageProps) {
+-  const isCompact = useIsCompactFormFactor();
++  const alwaysShowActions = useAlwaysShowHoverControls();
+   const { t } = useTranslation();
+   const [isHovered, setIsHovered] = useState(false);
+   const [lightboxMetadata, setLightboxMetadata] = useState<AttachmentMetadata | null>(null);
+@@ -517,7 +519,7 @@ export const UserMessage = memo(function UserMessage({
+   const hasText = message.trim().length > 0;
+   const hasImages = images.length > 0;
+   const hasAttachments = attachments.length > 0;
+-  const showTrailingRow = !isPending && hasText && (isCompact || isNative || isHovered);
++  const showTrailingRow = !isPending && hasText && (alwaysShowActions || isHovered);
+   const formattedTimestamp = useMemo(
+     () => formatMessageTimestamp(new Date(timestamp)),
+     [timestamp],
+@@ -742,12 +744,14 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
+ 
+   const primaryLabel = durationLabel || timestampLabel;
+   const canSwap = Boolean(durationLabel && timestampLabel);
+-  const showTimestamp = canSwap && (isWeb ? hovered : pressedReveal);
++  // A mouse swaps the label by hovering it; everything else swaps it with a press.
++  const { finePointer } = usePointerCapabilities();
++  const showTimestamp = canSwap && (finePointer ? hovered : pressedReveal);
+ 
+   const handleHoverIn = useCallback(() => setHovered(true), []);
+   const handleHoverOut = useCallback(() => setHovered(false), []);
+   const handlePress = useCallback(() => {
+-    if (isWeb || !canSwap) return;
++    if (finePointer || !canSwap) return;
+     if (revealTimerRef.current) {
+       clearTimeout(revealTimerRef.current);
+     }
+@@ -756,7 +760,7 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
+       setPressedReveal(false);
+       revealTimerRef.current = null;
+     }, TIMESTAMP_REVEAL_MS);
+-  }, [canSwap]);
++  }, [canSwap, finePointer]);
+   const handleFork = useCallback(
+     (target: AssistantForkTarget) => {
+       return onFork?.(target);
+@@ -1982,6 +1986,11 @@ function buildShimmerTextStyle(input: {
+   });
+ }
+ 
++function useRevealedByHover(isHovered: boolean): boolean {
++  const alwaysShow = useAlwaysShowHoverControls();
++  return alwaysShow || isHovered;
++}
++
+ export const ExpandableBadge = memo(function ExpandableBadge({
+   label,
+   style,
+@@ -2001,6 +2010,7 @@ export const ExpandableBadge = memo(function ExpandableBadge({
+   const { t } = useTranslation();
+   const resolvedDisableOuterSpacing = useDisableOuterSpacing(disableOuterSpacing);
+   const [isHovered, setIsHovered] = useState(false);
++  const showOpenFile = useRevealedByHover(isHovered);
+   const [isOpenFileHovered, setIsOpenFileHovered] = useState(false);
+   const [isPressed, setIsPressed] = useState(false);
+   const isInteractive = Boolean(onToggle);
+@@ -2285,7 +2295,7 @@ export const ExpandableBadge = memo(function ExpandableBadge({
+             onSecondaryLayout={handleSecondaryLayout}
+           />
+         </Pressable>
+-        {onOpenFile && isHovered ? (
++        {onOpenFile && showOpenFile ? (
+           <Pressable
+             onPress={handleOpenFilePress}
+             onHoverIn={handleOpenFileHoverIn}
+diff --git a/packages/app/src/components/model-browser.tsx b/packages/app/src/components/model-browser.tsx
+index cb71bad..c1b1f70 100644
+--- a/packages/app/src/components/model-browser.tsx
++++ b/packages/app/src/components/model-browser.tsx
+@@ -60,7 +60,7 @@ import { useRevealActiveFlatListRow, useRevealActiveItem } from "@/components/ui
+ import type { EditingTextInputHandle } from "@/components/ui/text-input";
+ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+ import { useProviderIcon } from "@/components/provider-icons";
+-import { useIsCompactFormFactor } from "@/constants/layout";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { isNative, isWeb } from "@/constants/platform";
+ import { useHardwareKeyboardPresent, type KeyboardInputEvent } from "@/keyboard";
+ import {
+@@ -821,8 +821,8 @@ function ModelRowProfileAction({
+   testID: string;
+   children: React.ReactNode;
+ }) {
+-  const isCompact = useIsCompactFormFactor();
+-  const visible = hovered || isNative || isCompact;
++  const alwaysShow = useAlwaysShowHoverControls();
++  const visible = hovered || alwaysShow;
+   const pressableStyle = useCallback(
+     ({ hovered: buttonHovered, pressed }: PressableStateCallbackType & { hovered?: boolean }) => [
+       styles.rowIconButton,
+diff --git a/packages/app/src/components/resize-handle-tap-through.ts b/packages/app/src/components/resize-handle-tap-through.ts
+new file mode 100644
+index 0000000..299f587
+--- /dev/null
++++ b/packages/app/src/components/resize-handle-tap-through.ts
+@@ -0,0 +1,7 @@
++import type { RefObject } from "react";
++import type { View } from "react-native";
++
++/** Native views cannot ask what lies under a point. The web file hands taps through. */
++export function useResizeHandleTapThrough(): RefObject<View | null> | undefined {
++  return undefined;
++}
+diff --git a/packages/app/src/components/resize-handle-tap-through.web.ts b/packages/app/src/components/resize-handle-tap-through.web.ts
+new file mode 100644
+index 0000000..88f04a0
+--- /dev/null
++++ b/packages/app/src/components/resize-handle-tap-through.web.ts
+@@ -0,0 +1,46 @@
++import { useEffect, useRef } from "react";
++import type { View } from "react-native";
++import { SIDEBAR_RESIZE_ACTIVATION_OFFSET } from "@/components/sidebar-resize-handle-layout";
++
++/**
++ * A touch resize handle lies over the trailing controls of the rows beside it. Only a drag is
++ * meant for the handle, so a tap that stayed put goes on to whatever is under it.
++ */
++export function attachTapThrough(layer: Element): () => void {
++  const doc = layer.ownerDocument;
++  const view = doc.defaultView;
++  if (!view) return () => {};
++  let startX = 0;
++
++  const handlePointerDown = (event: Event) => {
++    startX = (event as PointerEvent).clientX;
++  };
++  const handleClick = (event: Event) => {
++    const { clientX, clientY } = event as MouseEvent;
++    // Past the activation distance the finger was resizing, even if the browser still saw a tap.
++    if (Math.abs(clientX - startX) >= SIDEBAR_RESIZE_ACTIVATION_OFFSET) return;
++    const beneath = doc
++      .elementsFromPoint(clientX, clientY)
++      .find((element) => !layer.contains(element));
++    beneath?.dispatchEvent(
++      new view.MouseEvent("click", { bubbles: true, cancelable: true, clientX, clientY }),
++    );
++  };
++
++  layer.addEventListener("pointerdown", handlePointerDown);
++  layer.addEventListener("click", handleClick);
++  return () => {
++    layer.removeEventListener("pointerdown", handlePointerDown);
++    layer.removeEventListener("click", handleClick);
++  };
++}
++
++/** Ref for the view that wraps a touch resize handle's grab target. */
++export function useResizeHandleTapThrough() {
++  const ref = useRef<View>(null);
++  useEffect(() => {
++    const layer = ref.current as unknown as Element | null;
++    return layer ? attachTapThrough(layer) : undefined;
++  }, []);
++  return ref;
++}
+diff --git a/packages/app/src/components/sidebar-resize-handle-layout.test.ts b/packages/app/src/components/sidebar-resize-handle-layout.test.ts
+index 909f829..cb1e598 100644
+--- a/packages/app/src/components/sidebar-resize-handle-layout.test.ts
++++ b/packages/app/src/components/sidebar-resize-handle-layout.test.ts
+@@ -1,4 +1,6 @@
+-import { describe, expect, it } from "vitest";
++import { JSDOM } from "jsdom";
++import { describe, expect, it, vi } from "vitest";
++import { attachTapThrough } from "./resize-handle-tap-through.web";
+ import { resolveSidebarResizeHandleGeometry } from "./sidebar-resize-handle-layout";
+ 
+ const MIN_TOUCH_TARGET = 24;
+@@ -19,3 +21,40 @@ describe("resolveSidebarResizeHandleGeometry", () => {
+     expect(geometry.height).toBeNull();
+   });
+ });
++
++describe("attachTapThrough", () => {
++  function renderGripOverMenu() {
++    const dom = new JSDOM('<div id="layer"><div id="grip"></div></div><button id="menu"></button>');
++    const { document, MouseEvent } = dom.window;
++    const layer = document.getElementById("layer")!;
++    const grip = document.getElementById("grip")!;
++    const menu = document.getElementById("menu")!;
++    document.elementsFromPoint = () => [grip, menu, document.body];
++    const onMenuClick = vi.fn();
++    menu.addEventListener("click", onMenuClick);
++    attachTapThrough(layer);
++
++    function touchGrip({ from, to }: { from: number; to: number }) {
++      grip.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: from }));
++      grip.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: to }));
++    }
++
++    return { touchGrip, onMenuClick };
++  }
++
++  it("hands a tap on the grip to the control underneath", () => {
++    const { touchGrip, onMenuClick } = renderGripOverMenu();
++
++    touchGrip({ from: 300, to: 302 });
++
++    expect(onMenuClick).toHaveBeenCalledTimes(1);
++  });
++
++  it("keeps a drag for the handle", () => {
++    const { touchGrip, onMenuClick } = renderGripOverMenu();
++
++    touchGrip({ from: 300, to: 312 });
++
++    expect(onMenuClick).not.toHaveBeenCalled();
++  });
++});
+diff --git a/packages/app/src/components/sidebar-resize-handle.tsx b/packages/app/src/components/sidebar-resize-handle.tsx
+index 37eef98..23a90b8 100644
+--- a/packages/app/src/components/sidebar-resize-handle.tsx
++++ b/packages/app/src/components/sidebar-resize-handle.tsx
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
+ import { Pressable, View } from "react-native";
+ import { GestureDetector, type GestureType } from "react-native-gesture-handler";
+ import { StyleSheet } from "react-native-unistyles";
++import { useResizeHandleTapThrough } from "@/components/resize-handle-tap-through";
+ import {
+   resolveSidebarResizeHandleGeometry,
+   type SidebarResizeEdge,
+@@ -87,8 +88,9 @@ function PointerResizeHandle({ edge, gesture, testID }: SidebarResizeHandleProps
+ 
+ function TouchResizeHandle({ edge, gesture, pressed, testID }: SidebarResizeHandleProps) {
+   const geometry = resolveSidebarResizeHandleGeometry(false);
++  const layerRef = useResizeHandleTapThrough();
+   // `box-none` keeps the full-height column out of hit-testing so only the
+-  // grab target steals taps from the rows behind it.
++  // grab target takes taps from the rows behind it. On web it hands them back.
+   const layerStyle = [
+     styles.touchLayer,
+     { width: geometry.width },
+@@ -105,7 +107,7 @@ function TouchResizeHandle({ edge, gesture, pressed, testID }: SidebarResizeHand
+   ];
+ 
+   return (
+-    <View pointerEvents="box-none" style={layerStyle}>
++    <View ref={layerRef} pointerEvents="box-none" style={layerStyle}>
+       <GestureDetector gesture={gesture}>
+         <View
+           testID={testID}
+diff --git a/packages/app/src/components/sidebar-workspace-list.tsx b/packages/app/src/components/sidebar-workspace-list.tsx
+index 33cd850..053edd2 100644
+--- a/packages/app/src/components/sidebar-workspace-list.tsx
++++ b/packages/app/src/components/sidebar-workspace-list.tsx
+@@ -56,6 +56,7 @@ import {
+ import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sections-store";
+ import { useHostFeatureMap } from "@/runtime/host-features";
+ import { useIsCompactFormFactor } from "@/constants/layout";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { useProjectIcons } from "@/projects/icons";
+ import {
+   buildNewWorkspaceRoute,
+@@ -421,7 +422,6 @@ function ProjectRowTrailingActions({
+   settingsTarget,
+   projectPath,
+   isHovered,
+-  isMobileBreakpoint,
+   isProjectActive,
+   onBeginWorkspaceSetup,
+   onRemoveProject,
+@@ -433,13 +433,13 @@ function ProjectRowTrailingActions({
+   settingsTarget: { serverId: string; projectId: string } | null;
+   projectPath: string;
+   isHovered: boolean;
+-  isMobileBreakpoint: boolean;
+   isProjectActive: boolean;
+   onBeginWorkspaceSetup: () => void;
+   onRemoveProject?: () => void;
+   removeProjectStatus: "idle" | "pending" | "success";
+ }) {
+-  const actionsVisible = isHovered || platformIsNative || isMobileBreakpoint;
++  const alwaysShowActions = useAlwaysShowHoverControls();
++  const actionsVisible = isHovered || alwaysShowActions;
+   return (
+     <View style={styles.projectTrailingActions}>
+       {worktreeTarget ? (
+@@ -899,7 +899,6 @@ function ProjectHeaderRow({
+   const [isHovered, setIsHovered] = useState(false);
+   const [isHighlighted, setIsHighlighted] = useState(false);
+   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+-  const isMobileBreakpoint = useIsCompactFormFactor();
+   const localDaemonServerId = useLocalDaemonServerId();
+   const projectPath = resolveSidebarProjectLocalPath(project, localDaemonServerId);
+   const settingsTarget = project.hosts[0] ?? null;
+@@ -982,7 +981,6 @@ function ProjectHeaderRow({
+         settingsTarget={settingsTarget}
+         projectPath={projectPath}
+         isHovered={isHovered}
+-        isMobileBreakpoint={isMobileBreakpoint}
+         isProjectActive={isProjectActive}
+         onBeginWorkspaceSetup={handleBeginWorkspaceSetup}
+         onRemoveProject={onRemoveProject}
+@@ -1099,7 +1097,7 @@ function WorkspaceRowInner({
+   const [isHighlighted, setIsHighlighted] = useState(false);
+   const isSelectionMode = useIsSidebarSelectionMode();
+   const isBulkSelected = useIsWorkspaceBulkSelected(workspace.workspaceKey);
+-  const isTouchPlatform = platformIsNative || isCompact;
++  const isTouchPlatform = useAlwaysShowHoverControls();
+   const interaction = useLongPressDragInteraction({
+     drag,
+     menuController,
+@@ -1139,7 +1137,7 @@ function WorkspaceRowInner({
+       isSelectionMode={isSelectionMode}
+     >
+       {({ isHovered, contextMenuOpen, onContextMenuOpenChange, hoverHandlers }) => {
+-        const isDesktop = !isTouchPlatform;
++        const isDesktop = !platformIsNative && !isCompact;
+         const serviceSummary = isDesktop ? selectWorkspaceServiceSummary(workspace.scripts) : null;
+         const workspaceRowStyle = getProjectWorkspaceRowStyle({
+           isDragging,
+diff --git a/packages/app/src/components/sidebar/sidebar-section-header.tsx b/packages/app/src/components/sidebar/sidebar-section-header.tsx
+index e0580fa..34240ba 100644
+--- a/packages/app/src/components/sidebar/sidebar-section-header.tsx
++++ b/packages/app/src/components/sidebar/sidebar-section-header.tsx
+@@ -4,8 +4,7 @@ import { ChevronDown, ChevronRight } from "lucide-react-native";
+ import { Text, View } from "react-native";
+ import { StyleSheet } from "react-native-unistyles";
+ import { DensityIcon } from "@/components/ui/density-icon";
+-import { useIsCompactFormFactor } from "@/constants/layout";
+-import { isNative } from "@/constants/platform";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { density } from "@/styles/density";
+ 
+ /** A sidebar section label such as "Pinned" or "Workspaces". A section with `onToggle`
+@@ -53,7 +52,7 @@ function CollapsibleTitle({
+   onToggle: () => void;
+   testID?: string;
+ }) {
+-  const isCompact = useIsCompactFormFactor();
++  const alwaysShowChevron = useAlwaysShowHoverControls();
+   const accessibilityState = useMemo(() => ({ expanded: !collapsed }), [collapsed]);
+ 
+   return (
+@@ -67,7 +66,7 @@ function CollapsibleTitle({
+       {({ hovered }) => (
+         <>
+           <Text style={styles.title}>{title}</Text>
+-          {hovered || isNative || isCompact ? (
++          {hovered || alwaysShowChevron ? (
+             <DensityIcon
+               icon={collapsed ? ChevronRight : ChevronDown}
+               size="xs"
+diff --git a/packages/app/src/components/sidebar/sidebar-status-list.tsx b/packages/app/src/components/sidebar/sidebar-status-list.tsx
+index 3e45016..dbfce5f 100644
+--- a/packages/app/src/components/sidebar/sidebar-status-list.tsx
++++ b/packages/app/src/components/sidebar/sidebar-status-list.tsx
+@@ -24,6 +24,7 @@ import { SidebarFilterEmptyState } from "@/components/sidebar/empty-states";
+ import type { HostBadgeModel } from "@/hosts/appearance";
+ import { isWeb as platformIsWeb, isNative as platformIsNative } from "@/constants/platform";
+ import { useIsCompactFormFactor } from "@/constants/layout";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { StyleSheet } from "react-native-unistyles";
+ import { density, densityIconBox, densityIconProps } from "@/styles/density";
+ import type { SidebarSurfaceBackdrop } from "@/styles/surface-backdrop";
+@@ -904,7 +905,7 @@ function StatusWorkspaceRowInnerContent({
+   dragInteraction?: ReturnType<typeof useLongPressDragInteraction>;
+ }) {
+   const isCompact = useIsCompactFormFactor();
+-  const isTouchPlatform = platformIsNative || isCompact;
++  const isTouchPlatform = useAlwaysShowHoverControls();
+   const [isHighlighted, setIsHighlighted] = useState(false);
+   const isSelectionMode = useIsSidebarSelectionMode();
+   const isBulkSelected = useIsWorkspaceBulkSelected(workspace.workspaceKey);
+@@ -916,7 +917,7 @@ function StatusWorkspaceRowInnerContent({
+     ...dragAttributes
+   } = dragHandleProps?.attributes ?? {};
+ 
+-  const isDesktop = !isTouchPlatform;
++  const isDesktop = !platformIsNative && !isCompact;
+   const serviceSummary = isDesktop ? selectWorkspaceServiceSummary(workspace.scripts) : null;
+ 
+   const rowSelected = isSelectionMode ? isBulkSelected : selected;
+diff --git a/packages/app/src/components/turn-metrics.tsx b/packages/app/src/components/turn-metrics.tsx
+index ac23764..13002c0 100644
+--- a/packages/app/src/components/turn-metrics.tsx
++++ b/packages/app/src/components/turn-metrics.tsx
+@@ -13,7 +13,8 @@ import {
+ import { PressHighlight } from "@/components/ui/press-highlight";
+ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+-import { isNative } from "@/constants/platform";
++import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
++import { isNative, isWeb } from "@/constants/platform";
+ import { ICON_SIZE, type Theme } from "@/styles/theme";
+ import { DetailsSheet } from "./details-sheet";
+ import { MetricsList } from "./metrics-list";
+@@ -23,8 +24,9 @@ const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foregrou
+ const foregroundMutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+ 
+ /**
+- * The turn footer's stats button: what the provider reported about this turn, in a hover card on
+- * web, a tooltip opened by press on native wide screens, and a sheet on compact screens.
++ * The turn footer's stats button: what the provider reported about this turn, in a hover card
++ * where a mouse can hover, a tooltip opened by press on native wide screens, and a sheet on compact
++ * screens and touch browsers.
+  */
+ export const TurnMetricsButton = memo(function TurnMetricsButton({
+   metrics,
+@@ -32,7 +34,8 @@ export const TurnMetricsButton = memo(function TurnMetricsButton({
+   metrics: AgentMetric[];
+ }) {
+   const isCompact = useIsCompactFormFactor();
+-  if (isCompact) return <TurnMetricsSheetButton metrics={metrics} />;
++  const { finePointer } = usePointerCapabilities();
++  if (isCompact || (isWeb && !finePointer)) return <TurnMetricsSheetButton metrics={metrics} />;
+   if (isNative) return <TurnMetricsTooltipButton metrics={metrics} />;
+   return <TurnMetricsHoverCardButton metrics={metrics} />;
+ });
+diff --git a/packages/app/src/components/ui/hover-card.tsx b/packages/app/src/components/ui/hover-card.tsx
+index 75a5cb8..cad95f9 100644
+--- a/packages/app/src/components/ui/hover-card.tsx
++++ b/packages/app/src/components/ui/hover-card.tsx
+@@ -20,6 +20,7 @@ import { OverlayLayerProvider, useOverlayLayer } from "@/lib/overlay-root";
+ import { FloatingSurface } from "@/components/ui/floating";
+ import { useFloatingPanelPortalHostName } from "@/components/ui/floating-panel-portal";
+ import { isWeb } from "@/constants/platform";
++import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
+ import { useHoverSafeZone } from "@/hooks/use-hover-safe-zone";
+ import { computePosition, type Alignment, type Placement, type Rect } from "./anchor";
+ 
+@@ -43,8 +44,8 @@ const HoverCardContext = createContext<HoverCardContextValue | null>(null);
+ 
+ /**
+  * A card that opens while the pointer is on its trigger and stays open while the pointer crosses
+- * onto it, so its content can be pressed. Hover only exists on web; elsewhere the trigger renders
+- * alone and the content never mounts. See docs/hover.md.
++ * onto it, so its content can be pressed. Hover only exists on web with a mouse; elsewhere the
++ * content never mounts. See docs/hover.md.
+  *
+  * ```tsx
+  * <HoverCard>
+@@ -66,12 +67,16 @@ export function HoverCard({
+ }
+ 
+ function WebHoverCard({
+-  disabled,
++  disabled: disabledByCaller,
+   children,
+ }: {
+   disabled: boolean;
+   children: ReactNode;
+ }): ReactElement {
++  // A finger cannot hover. A tap focuses the trigger, which would open the card, and with no
++  // pointer to move away nothing would close it again.
++  const { finePointer } = usePointerCapabilities();
++  const disabled = disabledByCaller || !finePointer;
+   const layer = useOverlayLayer("floating");
+   const triggerRef = useRef<View>(null);
+   const contentRef = useRef<View>(null);
+diff --git a/packages/app/src/components/ui/tooltip.test.tsx b/packages/app/src/components/ui/tooltip.test.tsx
+index 6482b09..2376ef2 100644
+--- a/packages/app/src/components/ui/tooltip.test.tsx
++++ b/packages/app/src/components/ui/tooltip.test.tsx
+@@ -6,6 +6,15 @@ import { Pressable, Text } from "react-native";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { Tooltip, TooltipTrigger } from "./tooltip";
+ 
++const pointer = vi.hoisted(() => ({ finePointer: true }));
++
++vi.mock("@/hooks/pointer-capabilities", () => ({
++  usePointerCapabilities: () => ({
++    finePointer: pointer.finePointer,
++    touchScreen: !pointer.finePointer,
++  }),
++}));
++
+ vi.mock("@/constants/platform", () => ({
+   isWeb: true,
+   isNative: false,
+@@ -41,6 +50,7 @@ let root: Root | null = null;
+ let container: HTMLElement | null = null;
+ 
+ beforeEach(() => {
++  pointer.finePointer = true;
+   const dom = new JSDOM("<!doctype html><html><body></body></html>");
+   vi.stubGlobal("React", React);
+   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+@@ -114,3 +124,38 @@ describe("TooltipTrigger", () => {
+     expect(onPress).toHaveBeenCalledTimes(1);
+   });
+ });
++
++describe("Tooltip on a wide layout", () => {
++  function renderTip(onOpenChange: (open: boolean) => void): void {
++    act(() => {
++      root?.render(
++        <Tooltip enabledOnMobile onOpenChange={onOpenChange}>
++          <TooltipTrigger asChild>
++            <Pressable testID="trigger">
++              <Text>About</Text>
++            </Pressable>
++          </TooltipTrigger>
++        </Tooltip>,
++      );
++    });
++  }
++
++  it("opens on press when there is no mouse to hover with", () => {
++    pointer.finePointer = false;
++    const onOpenChange = vi.fn();
++
++    renderTip(onOpenChange);
++    pressTrigger();
++
++    expect(onOpenChange).toHaveBeenLastCalledWith(true);
++  });
++
++  it("leaves opening to hover when a mouse drives it", () => {
++    const onOpenChange = vi.fn();
++
++    renderTip(onOpenChange);
++    pressTrigger();
++
++    expect(onOpenChange).not.toHaveBeenCalledWith(true);
++  });
++});
+diff --git a/packages/app/src/components/ui/tooltip.tsx b/packages/app/src/components/ui/tooltip.tsx
+index 71ac53d..c811806 100644
+--- a/packages/app/src/components/ui/tooltip.tsx
++++ b/packages/app/src/components/ui/tooltip.tsx
+@@ -26,9 +26,10 @@ import {
+ import { FadeIn, FadeOut } from "react-native-reanimated";
+ import { StyleSheet } from "react-native-unistyles";
+ import { useIsCompactFormFactor } from "@/constants/layout";
++import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
+ import { FloatingSurface } from "@/components/ui/floating";
+ import { useRetainedPanelActive } from "@/components/retained-panel";
+-import { isNative, isWeb } from "@/constants/platform";
++import { isWeb } from "@/constants/platform";
+ import { getOverlayRoot, OVERLAY_Z } from "@/lib/overlay-root";
+ import { holdSurfaceEdge, surfaceFrameStyles, type SurfacePosition } from "./anchor";
+ 
+@@ -259,7 +260,9 @@ export function Tooltip({
+ 
+   const isCompact = useIsCompactFormFactor();
+   const active = useRetainedPanelActive();
+-  const opensOnPress = isNative || isCompact;
++  // A wide layout can still be all touch, where nothing hovers.
++  const { finePointer } = usePointerCapabilities();
++  const opensOnPress = isCompact || !finePointer;
+   const enabled = active && (opensOnPress ? enabledOnMobile : enabledOnDesktop);
+ 
+   // Remove the portal in the inactive commit, before the retained chat freezes.
+diff --git a/packages/app/src/git/pull-request-panel/pane.tsx b/packages/app/src/git/pull-request-panel/pane.tsx
+index ff2b9c8..a93b403 100644
+--- a/packages/app/src/git/pull-request-panel/pane.tsx
++++ b/packages/app/src/git/pull-request-panel/pane.tsx
+@@ -35,8 +35,8 @@ import { useSessionStore } from "@/stores/session-store";
+ import { useWorkspaceAttachmentsStore } from "@/attachments/workspace-attachments-store";
+ import { useToast } from "@/contexts/toast-context";
+ import { useCheckoutGitActionsStore } from "@/git/actions-store";
+-import { isNative } from "@/constants/platform";
+ import { useIsCompactFormFactor } from "@/constants/layout";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import {
+   PaneContentToolbar,
+   paneContentToolbarIconSize,
+@@ -664,12 +664,12 @@ function TimelineEntryCard({
+ }
+ 
+ function useRevealOnHover() {
+-  const isCompact = useIsCompactFormFactor();
++  const alwaysShow = useAlwaysShowHoverControls();
+   const [isHovered, setIsHovered] = useState(false);
+   const [menuOpen, setMenuOpen] = useState(false);
+   const handlePointerEnter = useCallback(() => setIsHovered(true), []);
+   const handlePointerLeave = useCallback(() => setIsHovered(false), []);
+-  const actionsVisible = isHovered || menuOpen || isNative || isCompact;
++  const actionsVisible = isHovered || menuOpen || alwaysShow;
+   return { actionsVisible, handlePointerEnter, handlePointerLeave, setMenuOpen };
+ }
+ 
+diff --git a/packages/app/src/hooks/use-always-show-hover-controls.ts b/packages/app/src/hooks/use-always-show-hover-controls.ts
+new file mode 100644
+index 0000000..2a30ad9
+--- /dev/null
++++ b/packages/app/src/hooks/use-always-show-hover-controls.ts
+@@ -0,0 +1,13 @@
++import { useIsCompactFormFactor } from "@/constants/layout";
++import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
++
++/**
++ * True when a control that hover reveals has to stay on screen: on a compact layout, or with no
++ * mouse-like pointer to hover with. A wide layout does not imply a mouse. Tablets run the desktop
++ * layout under a finger, and in a web view `isNative` is false there.
++ */
++export function useAlwaysShowHoverControls(): boolean {
++  const isCompact = useIsCompactFormFactor();
++  const { finePointer } = usePointerCapabilities();
++  return isCompact || !finePointer;
++}
+diff --git a/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx b/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
+index 8a1c650..d3d98b9 100644
+--- a/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
++++ b/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
+@@ -50,6 +50,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
+ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+ import { useShortcutKeys } from "@/hooks/use-shortcut-keys";
+ import { WORKSPACE_SECONDARY_HEADER_HEIGHT, useIsCompactFormFactor } from "@/constants/layout";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { CONTROL_HEIGHTS } from "@/components/ui/control-geometry";
+ import type { ShortcutKey } from "@/utils/format-shortcut";
+ import { Shortcut } from "@/components/ui/shortcut";
+@@ -124,6 +125,11 @@ const TAB_RAIL_GLYPH_SIZE = paneContentToolbarIconSize(false);
+ const TAB_MIN_WIDTH = 64;
+ const TAB_MAX_WIDTH = 160;
+ const TAB_CLOSE_BUTTON_RESERVED_WIDTH = 0;
++// With no hover the close button never leaves the chip. It takes a 28pt target, the smallest a
++// finger should get, and the chip grows by what its padding does not already cover so the button
++// never sits on the label.
++const TAB_PINNED_CLOSE_SIZE = 28;
++const TAB_PINNED_CLOSE_RESERVED_WIDTH = TAB_PINNED_CLOSE_SIZE - TAB_CHIP_HORIZONTAL_PADDING;
+ const TAB_LABEL_LAYOUT_ALLOWANCE = 4;
+ const AGENT_TOOLTIP_TITLE_MAX_LENGTH = 80;
+ 
+@@ -783,7 +789,8 @@ function TabChip({
+   const middleClickRef = useMiddleClickClose(
+     useCallback(() => void onCloseTab(tab.tabId), [onCloseTab, tab.tabId]),
+   );
+-  const isCompact = useIsCompactFormFactor();
++  const alwaysShowClose = useAlwaysShowHoverControls();
++  const isClosePinned = showCloseButton && alwaysShowClose;
+   const [hovered, setHovered] = useState(false);
+   // An active tab in a pane that does not have focus stays legible but quiet: it keeps the fill of
+   // a hovered chip and the muted label, so only one chip in the window reads as the live one.
+@@ -796,7 +803,7 @@ function TabChip({
+     isActiveFocused,
+     isFilled,
+   });
+-  const showCloseControl = showCloseButton && (isHovered || isNative || isCompact || isClosingTab);
++  const showCloseControl = showCloseButton && (isHovered || alwaysShowClose || isClosingTab);
+   const closeButtonDragBlockers = isWeb
+     ? ({
+         onPointerDown: (event: { stopPropagation?: () => void }) => {
+@@ -818,8 +825,9 @@ function TabChip({
+         width: resolvedTabWidth,
+         maxWidth: resolvedTabWidth,
+       },
++      isClosePinned && styles.tabWithPinnedClose,
+     ],
+-    [chipBackdrop, isDragging, isFilled, resolvedTabWidth],
++    [chipBackdrop, isClosePinned, isDragging, isFilled, resolvedTabWidth],
+   );
+ 
+   const handleTabPointerEnter = useCallback(() => {
+@@ -855,6 +863,10 @@ function TabChip({
+   );
+ 
+   const tabAccessibilityState = useMemo(() => ({ selected: isActive }), [isActive]);
++  const closeButtonStyle = useMemo(
++    () => [styles.tabCloseButton, isClosePinned && styles.tabCloseButtonPinned],
++    [isClosePinned],
++  );
+   const testIdentity =
+     tab.target.kind === "new_tab" ? tab.tabId : buildDeterministicWorkspaceTabId(tab.target);
+   const tabLabelSkeletonStyle = styles.tabLabelSkeleton;
+@@ -923,7 +935,7 @@ function TabChip({
+               showCloseControl ? styles.tabTrailingOverlayShown : styles.tabTrailingOverlayHidden,
+             ]}
+           >
+-            <TrailingActionScrim backdrop={chipBackdrop} />
++            {isClosePinned ? null : <TrailingActionScrim backdrop={chipBackdrop} />}
+             <Pressable
+               {...(closeButtonDragBlockers as object | undefined)}
+               testID={closeButtonTestId}
+@@ -934,7 +946,7 @@ function TabChip({
+               onHoverIn={handleCloseButtonHoverIn}
+               onHoverOut={handleCloseButtonHoverOut}
+               onPress={handleCloseButtonPress}
+-              style={styles.tabCloseButton}
++              style={closeButtonStyle}
+             >
+               {({ hovered: closeHovered, pressed }) => {
+                 const highlighted = closeHovered || pressed;
+@@ -1079,6 +1091,18 @@ export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
+   );
+ }
+ 
++/** The room each chip keeps for a close button that never leaves it. */
++function usePinnedCloseReservedWidth(
++  tabs: ResolvedWorkspaceDesktopTabRowItem[],
++  isCompact: boolean,
++): number {
++  const alwaysShowClose = useAlwaysShowHoverControls();
++  // A row of panels that cannot close, such as the explorer's, keeps its natural widths.
++  const reserves =
++    alwaysShowClose && !isCompact && tabs.some((tab) => tab.presentation.showCloseButton);
++  return reserves ? TAB_PINNED_CLOSE_RESERVED_WIDTH : TAB_CLOSE_BUTTON_RESERVED_WIDTH;
++}
++
+ function ResolvedWorkspaceDesktopTabsRow({
+   host = "main",
+   launchPurpose = "primary",
+@@ -1137,6 +1161,7 @@ function ResolvedWorkspaceDesktopTabsRow({
+     updateMeasuredWidth(setExitFocusModeWidth, event);
+   }, []);
+ 
++  const closeReservedWidth = usePinnedCloseReservedWidth(tabs, isCompact);
+   const layoutMetrics = useMemo(
+     () => ({
+       rowHorizontalInset: 0,
+@@ -1149,14 +1174,20 @@ function ResolvedWorkspaceDesktopTabsRow({
+       ),
+       rowPaddingHorizontal: TAB_ROW_PADDING_HORIZONTAL,
+       tabGap: TAB_CHIP_GAP,
+-      minTabWidth: TAB_MIN_WIDTH,
+-      maxTabWidth: TAB_MAX_WIDTH,
++      minTabWidth: TAB_MIN_WIDTH + closeReservedWidth,
++      maxTabWidth: TAB_MAX_WIDTH + closeReservedWidth,
+       tabIconWidth: TAB_ICON_WIDTH,
+       tabContentGap: TAB_CONTENT_GAP,
+       tabHorizontalPadding: TAB_CHIP_HORIZONTAL_PADDING,
+-      closeButtonWidth: TAB_CLOSE_BUTTON_RESERVED_WIDTH,
++      closeButtonWidth: closeReservedWidth,
+     }),
+-    [exitFocusModeWidth, focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions],
++    [
++      closeReservedWidth,
++      exitFocusModeWidth,
++      focusModeEnabled,
++      showPaneMaximizeAction,
++      showPaneSplitActions,
++    ],
+   );
+ 
+   const panePanelKinds = useMemo(() => tabs.map(({ tab }) => tab.kind), [tabs]);
+@@ -1801,6 +1832,14 @@ const styles = StyleSheet.create((theme) => ({
+     justifyContent: "center",
+     zIndex: 1,
+   },
++  tabWithPinnedClose: {
++    paddingRight: TAB_CHIP_HORIZONTAL_PADDING + TAB_PINNED_CLOSE_RESERVED_WIDTH,
++  },
++  tabCloseButtonPinned: {
++    right: 0,
++    width: TAB_PINNED_CLOSE_SIZE,
++    height: TAB_PINNED_CLOSE_SIZE,
++  },
+   tabModifiedDot: {
+     width: TAB_MODIFIED_DOT_SIZE,
+     height: TAB_MODIFIED_DOT_SIZE,
+diff --git a/packages/app/src/subagents/track.tsx b/packages/app/src/subagents/track.tsx
+index dd8c088..73346dd 100644
+--- a/packages/app/src/subagents/track.tsx
++++ b/packages/app/src/subagents/track.tsx
+@@ -10,7 +10,7 @@ import { ComposerTrackActions, ComposerTrackPill, ComposerTrackRow } from "@/com
+ import { mutedIconColorMapping } from "@/components/ui/icon-button-chrome";
+ import { ToolbarButton, paneContentToolbarIconSize } from "@/components/ui/pane-content-toolbar";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+-import { isNative } from "@/constants/platform";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import {
+   WorkspaceTabIcon,
+   type WorkspaceTabPresentation,
+@@ -225,7 +225,7 @@ function SubagentsTrackRow({
+   const handleDetachPress = useCallback(() => {
+     if (row.kind === "paseo") onDetachSubagent?.(row.address);
+   }, [onDetachSubagent, row]);
+-  const actionsAlwaysVisible = isNative || isCompact;
++  const actionsAlwaysVisible = useAlwaysShowHoverControls();
+ 
+   const renderRow = useCallback(
+     ({ active }: { active: boolean }) => (
+diff --git a/packages/app/src/usage/card.tsx b/packages/app/src/usage/card.tsx
+index d381519..da1bcaa 100644
+--- a/packages/app/src/usage/card.tsx
++++ b/packages/app/src/usage/card.tsx
+@@ -13,7 +13,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
+ import { ToolbarButton, paneContentToolbarIconSize } from "@/components/ui/pane-content-toolbar";
+ import { StatusBadge } from "@/components/ui/status-badge";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+-import { isNative } from "@/constants/platform";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import type { TFunction } from "i18next";
+ import { useCallback } from "react";
+ import { UsageBalanceBar } from "./balance-bar";
+@@ -69,7 +69,8 @@ export function UsageCard({
+   const isCompact = useIsCompactFormFactor();
+   const { refresh, refreshState } = useReportRefresh(serverId, entry, agentId);
+   // Where there is no hover the freshness is printed on the card; elsewhere the Refresh tooltip.
+-  const showsFreshnessInline = isNative || isCompact || !refreshable;
++  const lacksHover = useAlwaysShowHoverControls();
++  const showsFreshnessInline = lacksHover || !refreshable;
+   const usage = entry.report;
+   const status = statusText(usage, t);
+   const report = resolveUsageReport(entry, t);
+diff --git a/packages/app/src/usage/list.tsx b/packages/app/src/usage/list.tsx
+index 6052466..880c931 100644
+--- a/packages/app/src/usage/list.tsx
++++ b/packages/app/src/usage/list.tsx
+@@ -3,8 +3,7 @@ import { View } from "react-native";
+ import { StyleSheet } from "react-native-unistyles";
+ import { DraggableList } from "@/components/draggable-list";
+ import type { DraggableRenderItemInfo } from "@/components/draggable-list.types";
+-import { useIsCompactFormFactor } from "@/constants/layout";
+-import { isNative } from "@/constants/platform";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { settingsStyles } from "@/styles/settings";
+ import { UsageCard } from "./card";
+ import type { UsageDisplay } from "./display";
+@@ -81,7 +80,7 @@ function UsageListCard({
+   pinnable: boolean;
+   dragging: boolean;
+ }) {
+-  const isCompact = useIsCompactFormFactor();
++  const alwaysShowHandle = useAlwaysShowHoverControls();
+   const [isHovered, setIsHovered] = useState(false);
+   const handlePointerEnter = useCallback(() => setIsHovered(true), []);
+   const handlePointerLeave = useCallback(() => setIsHovered(false), []);
+@@ -91,9 +90,9 @@ function UsageListCard({
+   const handleBlur = useCallback(() => setHasFocus(false), []);
+   const arrangement = useMemo(
+     () => ({
+-      handleVisible: isHovered || hasFocus || dragging || isNative || isCompact,
++      handleVisible: isHovered || hasFocus || dragging || alwaysShowHandle,
+     }),
+-    [dragging, hasFocus, isCompact, isHovered],
++    [alwaysShowHandle, dragging, hasFocus, isHovered],
+   );
+   return (
+     <View
+diff --git a/packages/app/src/workspace-labels/manager-modal.tsx b/packages/app/src/workspace-labels/manager-modal.tsx
+index 5ef3252..9f42fe3 100644
+--- a/packages/app/src/workspace-labels/manager-modal.tsx
++++ b/packages/app/src/workspace-labels/manager-modal.tsx
+@@ -19,8 +19,7 @@ import { HostFilter } from "@/components/hosts/host-filter";
+ import { Button } from "@/components/ui/button";
+ import type { ControlSize } from "@/components/ui/control-geometry";
+ import { Field, FormTextInput } from "@/components/ui/form-field";
+-import { useIsCompactFormFactor } from "@/constants/layout";
+-import { isNative } from "@/constants/platform";
++import { useAlwaysShowHoverControls } from "@/hooks/use-always-show-hover-controls";
+ import { useHosts } from "@/runtime/host-runtime";
+ import type { Theme } from "@/styles/theme";
+ import { confirmDialog } from "@/utils/confirm-dialog";
+@@ -245,12 +244,12 @@ function WorkspaceLabelManagerRow({
+   onEdit: (label: WorkspaceLabelDefinition) => void;
+ }): ReactElement {
+   const { t } = useTranslation();
+-  const isCompact = useIsCompactFormFactor();
++  const alwaysShowEdit = useAlwaysShowHoverControls();
+   const [isHovered, setIsHovered] = useState(false);
+   const handlePointerEnter = useCallback(() => setIsHovered(true), []);
+   const handlePointerLeave = useCallback(() => setIsHovered(false), []);
+   const edit = useCallback(() => onEdit(label), [label, onEdit]);
+-  const revealed = isHovered || isNative || isCompact;
++  const revealed = isHovered || alwaysShowEdit;
+   const editStyle = useCallback(
+     ({ pressed }: PressableStateCallbackType) => [
+       styles.rowEdit,

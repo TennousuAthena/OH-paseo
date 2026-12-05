@@ -4,7 +4,7 @@
 
 当前阶段：**持续开发中**。MateBook Pro、MatePad Pro 和 Mate 80 Pro Max 的远程开发核心流程已于 2026-10-22 完成一轮真机验证。平板软键盘换行误发送、摄像头旁白边，以及手机安装和旋转问题已修复；界面和产品功能仍在迭代，尚未完成整体验收。代理、终端和项目文件运行在 Mac，鸿蒙设备运行客户端。
 
-原名称移植版（`moe.kiwi.ohpaseo`）的目标版本是 [Paseo v0.18.1](https://github.com/getpaseo/paseo/releases/tag/v0.18.1)，固定提交 `57bdc689cc2db3b310e3588cf535137114a317d4`，鸿蒙版本码为 `1000013`。云智工坊沿用 `0.16.2 / 1000012`。已完成的两版真机验收见 [0.16.2 记录](docs/paseo-0.16-validation.md)，商店进度见 [华为草稿状态](docs/appgallery.md)。
+原名称移植版（`moe.kiwi.ohpaseo`）的目标版本是 [Paseo v0.19.1](https://github.com/getpaseo/paseo/releases/tag/v0.19.1)，固定提交 `a9a803be528e84971cfd31ea960f9bd9c1ee2c6d`，鸿蒙版本码为 `1000015`。云智工坊沿用 `0.16.2 / 1000012`。已完成的两版真机验收见 [0.16.2 记录](docs/paseo-0.16-validation.md)，商店进度见 [华为草稿状态](docs/appgallery.md)。
 
 - [路线决策 ADR 001](docs/adr-001-remote-arkweb-client.md)
 - [交接状态](docs/handoff.md)
@@ -36,23 +36,23 @@ certs/               本地签名材料（不入库）
 
 ## 构建和安装客户端
 
-本仓库保留 Paseo monorepo；鸿蒙构建使用官方稳定版的独立源码快照。首次准备基线：
+本仓库保留 Paseo monorepo；鸿蒙构建使用官方稳定版的独立源码快照。首次准备基线（`0.19.1` 要求 Node.js 22.16.0 或更高版本，Mac 上的 daemon 升级到该版本时也一样）：
 
 ```sh
 mkdir -p upstream
 git clone https://github.com/getpaseo/paseo.git upstream/paseo
-git -C upstream/paseo fetch https://github.com/getpaseo/paseo.git refs/tags/v0.18.1:refs/tags/v0.18.1
+git -C upstream/paseo fetch https://github.com/getpaseo/paseo.git refs/tags/v0.19.1:refs/tags/v0.19.1
 bash scripts/prepare-paseo-snapshot.sh paseo
-npm --prefix runtime/verified-paseo-0.18.1 ci
+npm --prefix runtime/verified-paseo-0.19.1 ci
 test -f platform/harmonyos/build-profile.json5 || cp platform/harmonyos/build-profile.example.json5 platform/harmonyos/build-profile.json5
 ```
 
-已有 `upstream/paseo` 时跳过克隆，直接获取标签。原版使用 `runtime/verified-paseo-0.18.1`；云智工坊仍从 `runtime/verified-paseo` 构建。首次构建工坊时，用相同方式获取 `v0.16.2`，执行 `bash scripts/prepare-paseo-snapshot.sh yunzhi` 和 `npm --prefix runtime/verified-paseo ci`。每个快照的 `npm ci` 按自己的锁文件安装依赖，并执行上游的安装后补丁。
+已有 `upstream/paseo` 时跳过克隆，直接获取标签。原版使用 `runtime/verified-paseo-0.19.1`；云智工坊仍从 `runtime/verified-paseo` 构建。首次构建工坊时，用相同方式获取 `v0.16.2`，执行 `bash scripts/prepare-paseo-snapshot.sh yunzhi` 和 `npm --prefix runtime/verified-paseo ci`。每个快照的 `npm ci` 按自己的锁文件安装依赖，并执行上游的安装后补丁。
 
 ```sh
 bash scripts/build-hap.sh debug
 bash scripts/build-hap.sh release
-HDC_TARGET=平板调试地址 HDC_EXPECTED_MODEL=WEB-W00 bash scripts/matebook-device.sh install artifacts/OH-Paseo-0.18.1-universal-debug.hap
+HDC_TARGET=平板调试地址 HDC_EXPECTED_MODEL=WEB-W00 bash scripts/matebook-device.sh install artifacts/OH-Paseo-0.19.1-universal-debug.hap
 HDC_TARGET=平板调试地址 HDC_EXPECTED_MODEL=WEB-W00 bash scripts/matebook-device.sh launch
 ```
 
@@ -75,7 +75,7 @@ OHPASEO_PACKAGE_FORMAT=app bash scripts/build-hap.sh release universal unsigned 
 bash scripts/build-hap.sh release universal unsigned
 ```
 
-输出为 `artifacts/OH-Paseo-0.18.1-universal-release-unsigned.hap`，配套发布 SHA-256 校验文件。未签名 HAP 需自行配置签名后安装，公开发布不上传本机开发签名包。`release` 分支保存鸿蒙发布源码，GitHub Release 标签指向对应提交。
+输出为 `artifacts/OH-Paseo-0.19.1-universal-release-unsigned.hap`，配套发布 SHA-256 校验文件。未签名 HAP 需自行配置签名后安装，公开发布不上传本机开发签名包。`release` 分支保存鸿蒙发布源码，GitHub Release 标签指向对应提交。
 
 应用界面随 HAP 内置，显示所选版本的品牌；云智工坊另提供隐私政策与独立适配鸣谢。手机和平板可在欢迎页或“添加主机”中选择“扫描二维码”，调用鸿蒙系统扫码（含图库入口）添加加密中继主机；也可通过“直接连接”或“粘贴配对链接”添加主机。局域网验证填写 Host `DEVICE_ADDRESS`、端口 `6769`；主机配置在当前应用内持久化。界面从 `paseo://app/` 加载，不依赖 daemon 提供网页。旧版远程网页 origin 的本地配置不会自动迁移，升级后需重新添加主机；远程任务数据仍在 daemon。公网、TLS、语音尚未验证。
 

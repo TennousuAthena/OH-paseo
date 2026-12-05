@@ -1,0 +1,1066 @@
+diff --git a/packages/app/src/constants/platform.test.ts b/packages/app/src/constants/platform.test.ts
+index 5ac7eb5..5538086 100644
+--- a/packages/app/src/constants/platform.test.ts
++++ b/packages/app/src/constants/platform.test.ts
+@@ -22,6 +22,9 @@ beforeEach(() => {
+ afterEach(() => {
+   Reflect.deleteProperty(window, "__PASEO_HARMONY_APP__");
+   Reflect.deleteProperty(window, "__PASEO_HARMONY_SCAN__");
++  Reflect.deleteProperty(window, "__PASEO_HARMONY_FILES__");
++  Reflect.deleteProperty(window, "__PASEO_HARMONY_PREVIEW__");
++  Reflect.deleteProperty(navigator, "pdfViewerEnabled");
+ });
+ 
+ describe("HarmonyOS native host capabilities", () => {
+@@ -39,6 +42,28 @@ describe("HarmonyOS native host capabilities", () => {
+     expect(platform.hasHarmonyScanner).toBe(scanner);
+   });
+ 
++  it.each([false, true])("reads the injected file capabilities: %s", async (preview) => {
++    Object.defineProperty(window, "__PASEO_HARMONY_FILES__", { value: true, configurable: true });
++    Object.defineProperty(window, "__PASEO_HARMONY_PREVIEW__", {
++      value: preview,
++      configurable: true,
++    });
++    const platform = await import("./platform");
++    expect(platform.hasHarmonyFiles).toBe(true);
++    expect(platform.hasHarmonyPreview).toBe(preview);
++  });
++
++  it.each([
++    [true, true, true],
++    [true, false, false],
++    [false, true, false],
++  ])("inline PDF in the app %s with a viewer %s: %s", async (app, viewer, expected) => {
++    Object.defineProperty(window, "__PASEO_HARMONY_APP__", { value: app, configurable: true });
++    Object.defineProperty(navigator, "pdfViewerEnabled", { value: viewer, configurable: true });
++    const platform = await import("./platform");
++    expect(platform.hasHarmonyInlinePdf).toBe(expected);
++  });
++
+   it("ignores injected flags outside the web runtime", async () => {
+     runtime.os = "android";
+     Object.defineProperty(window, "__PASEO_HARMONY_APP__", { value: true, configurable: true });
+diff --git a/packages/app/src/constants/platform.ts b/packages/app/src/constants/platform.ts
+index cbac082..43bd823 100644
+--- a/packages/app/src/constants/platform.ts
++++ b/packages/app/src/constants/platform.ts
+@@ -47,6 +47,22 @@ export const hasHarmonyScanner =
+   typeof window !== "undefined" &&
+   (window as Window & { __PASEO_HARMONY_SCAN__?: boolean }).__PASEO_HARMONY_SCAN__ === true;
+ 
++/** The native host takes downloads and reports back; without it ArkWeb discards them. */
++export const hasHarmonyFiles =
++  isWeb &&
++  typeof window !== "undefined" &&
++  (window as Window & { __PASEO_HARMONY_FILES__?: boolean }).__PASEO_HARMONY_FILES__ === true;
++
++/** The bundled HarmonyOS app, where ArkWeb can draw a PDF inside the page. */
++export const hasHarmonyInlinePdf =
++  isHarmonyApp && typeof navigator !== "undefined" && navigator.pdfViewerEnabled === true;
++
++/** The device offers the system file preview. */
++export const hasHarmonyPreview =
++  isWeb &&
++  typeof window !== "undefined" &&
++  (window as Window & { __PASEO_HARMONY_PREVIEW__?: boolean }).__PASEO_HARMONY_PREVIEW__ === true;
++
+ // ---------------------------------------------------------------------------
+ // Electron detection (cached — only caches `true`, keeps checking if false
+ // because the desktop bridge may load after initial module evaluation)
+diff --git a/packages/app/src/file-pane/no-panel.tsx b/packages/app/src/file-pane/no-panel.tsx
+new file mode 100644
+index 0000000..95f7452
+--- /dev/null
++++ b/packages/app/src/file-pane/no-panel.tsx
+@@ -0,0 +1,136 @@
++import { useCallback, useState } from "react";
++import type { PluginFile } from "@getpaseo/plugin/client";
++import { Text, View } from "react-native";
++import { Download, Eye } from "lucide-react-native";
++import { StyleSheet } from "react-native-unistyles";
++import { useTranslation } from "react-i18next";
++import { Button } from "@/components/ui/button";
++import { hasHarmonyInlinePdf, hasHarmonyPreview } from "@/constants/platform";
++import { useFileDownload } from "@/hooks/use-file-download";
++import { formatFileSize } from "@/utils/format-file-size";
++import {
++  canSystemPreview,
++  isPdf,
++  MAX_INLINE_PDF_BYTES,
++  type DownloadAction,
++} from "@/utils/harmonyos-files";
++import { PdfPreview } from "./pdf-preview";
++
++/**
++ * A file no panel renders: its size and the ways to take it out of the app. On HarmonyOS a PDF
++ * shows in the tab, under the same actions.
++ */
++export function FileWithoutPanel({
++  serverId,
++  workspaceId,
++  workspaceRoot,
++  target,
++  path,
++  file,
++  size,
++}: {
++  serverId: string;
++  workspaceId?: string | null;
++  workspaceRoot: string;
++  target: { cwd: string; path: string } | null;
++  path: string;
++  file: PluginFile;
++  size: number;
++}) {
++  const { t } = useTranslation();
++  const downloadFile = useFileDownload({
++    serverId,
++    workspaceId,
++    workspaceRoot: target?.cwd ?? workspaceRoot,
++  });
++  const [previewing, setPreviewing] = useState(false);
++  // The download toast sits under the compact file sheet, so failures also show here.
++  const [failure, setFailure] = useState<string | null>(null);
++  const deliver = useCallback(
++    async (action: DownloadAction) => {
++      if (!target) return;
++      setFailure(null);
++      const fileName = path.split(/[\\/]/).pop() ?? path;
++      setFailure(await downloadFile({ fileName, path: target.path, action }));
++    },
++    [downloadFile, path, target],
++  );
++  const handleDownload = useCallback(() => void deliver("save"), [deliver]);
++  const handlePreview = useCallback(async () => {
++    setPreviewing(true);
++    await deliver("preview");
++    setPreviewing(false);
++  }, [deliver]);
++
++  const actions = (
++    <>
++      {hasHarmonyPreview && canSystemPreview(path) ? (
++        <Button
++          leftIcon={Eye}
++          loading={previewing}
++          onPress={handlePreview}
++          testID="file-system-preview"
++        >
++          {t("panels.file.systemPreview")}
++        </Button>
++      ) : null}
++      <Button variant="outline" leftIcon={Download} onPress={handleDownload}>
++        {t("workspace.fileActions.download")}
++      </Button>
++    </>
++  );
++  const failureText = failure ? <Text style={styles.errorText}>{failure}</Text> : null;
++  const inlinePdf = hasHarmonyInlinePdf && isPdf(path);
++
++  if (inlinePdf && size <= MAX_INLINE_PDF_BYTES) {
++    return (
++      <>
++        <View style={styles.actionBar}>
++          {failureText}
++          {actions}
++        </View>
++        <PdfPreview file={file} />
++      </>
++    );
++  }
++  return (
++    <View style={styles.centerState}>
++      <Text style={styles.mutedText}>
++        {inlinePdf ? t("panels.file.tooLargeToDisplay") : t("panels.file.binaryPreviewUnavailable")}
++      </Text>
++      <Text style={styles.mutedText}>{formatFileSize(size)}</Text>
++      {actions}
++      {failureText}
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  actionBar: {
++    flexDirection: "row",
++    flexWrap: "wrap",
++    alignItems: "center",
++    justifyContent: "flex-end",
++    gap: theme.spacing[2],
++    padding: theme.spacing[2],
++    borderBottomWidth: 1,
++    borderBottomColor: theme.colors.border,
++  },
++  centerState: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    gap: theme.spacing[3],
++    padding: theme.spacing[4],
++  },
++  errorText: {
++    color: theme.colors.destructive,
++    fontSize: theme.fontSize.base,
++    textAlign: "center",
++  },
++  mutedText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.base,
++    textAlign: "center",
++  },
++}));
+diff --git a/packages/app/src/file-pane/pane.tsx b/packages/app/src/file-pane/pane.tsx
+index e1e4a5a..0dffd90 100644
+--- a/packages/app/src/file-pane/pane.tsx
++++ b/packages/app/src/file-pane/pane.tsx
+@@ -1,8 +1,7 @@
+ import { usePaneContext } from "@/panels/pane-context";
+-import { useCallback, useEffect, useMemo, useState } from "react";
++import { useEffect, useMemo, useState } from "react";
+ import type { PluginFile, PluginTab } from "@getpaseo/plugin/client";
+ import { Text, View } from "react-native";
+-import { Download } from "lucide-react-native";
+ import { StyleSheet } from "react-native-unistyles";
+ import { useTranslation } from "react-i18next";
+ import { Button } from "@/components/ui/button";
+@@ -11,13 +10,12 @@ import { useFileHandle, useFileHandleSnapshot } from "@/file-panels/file";
+ import { FilePanelLoading } from "@/file-panels/loading";
+ import { FilePanelPicker, FilePanelView, useFilePanelChoice, type FilePanel } from "@/file-panels";
+ import { resolveFilePreviewReadTarget } from "@/file-explorer/preview-target";
+-import { useFileDownload } from "@/hooks/use-file-download";
+ import { useAppActivelyVisible } from "@/hooks/use-app-visible";
+ import { usePublishPanelInstanceAttributes } from "@/panels/panel-instance-attributes";
+ import { useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
+ import { buildAbsoluteExplorerPath } from "@/utils/explorer-paths";
+-import { formatFileSize } from "@/utils/format-file-size";
+ import type { WorkspaceFileLocation } from "@/workspace/file-open";
++import { FileWithoutPanel } from "./no-panel";
+ 
+ /**
+  * The file tab: stats the file, picks its panel and mounts it. The panel reads, saves and shows
+@@ -46,16 +44,6 @@ export function FilePane({
+     () => (path ? resolveFilePreviewReadTarget({ path, workspaceRoot: root }) : null),
+     [path, root],
+   );
+-  const downloadFile = useFileDownload({
+-    serverId,
+-    workspaceId,
+-    workspaceRoot: target?.cwd ?? root,
+-  });
+-  const handleDownload = useCallback(() => {
+-    if (target) {
+-      downloadFile({ fileName: path.split(/[\\/]/).pop() ?? path, path: target.path });
+-    }
+-  }, [downloadFile, path, target]);
+   const absolutePath = useMemo(
+     () => buildAbsoluteExplorerPath({ workspaceRoot: root, entryPath: path }),
+     [path, root],
+@@ -111,14 +99,19 @@ export function FilePane({
+       </>
+     );
+   } else if (!panel) {
+-    body = (
+-      <>
+-        <Text style={styles.mutedText}>{t("panels.file.binaryPreviewUnavailable")}</Text>
+-        <Text style={styles.mutedText}>{formatFileSize(snapshot.size)}</Text>
+-        <Button variant="outline" leftIcon={Download} onPress={handleDownload}>
+-          {t("workspace.fileActions.download")}
+-        </Button>
+-      </>
++    return (
++      <View style={styles.container} testID="workspace-file-pane">
++        <FileWithoutPanel
++          key={targetKey}
++          serverId={serverId}
++          workspaceId={workspaceId}
++          workspaceRoot={root}
++          target={target}
++          path={path}
++          file={handle.file}
++          size={snapshot.size}
++        />
++      </View>
+     );
+   } else {
+     return (
+@@ -188,9 +181,4 @@ const styles = StyleSheet.create((theme) => ({
+     fontSize: theme.fontSize.base,
+     textAlign: "center",
+   },
+-  mutedText: {
+-    color: theme.colors.foregroundMuted,
+-    fontSize: theme.fontSize.base,
+-    textAlign: "center",
+-  },
+ }));
+diff --git a/packages/app/src/file-pane/pdf-preview.tsx b/packages/app/src/file-pane/pdf-preview.tsx
+new file mode 100644
+index 0000000..4902564
+--- /dev/null
++++ b/packages/app/src/file-pane/pdf-preview.tsx
+@@ -0,0 +1,53 @@
++import { useCallback, useState } from "react";
++import { Text, View } from "react-native";
++import { useFileUrl, type PluginFile } from "@getpaseo/plugin/client";
++import { StyleSheet } from "react-native-unistyles";
++import { useTranslation } from "react-i18next";
++import { Button } from "@/components/ui/button";
++import { DocumentFrame } from "@/file-panels/document-frame";
++import { FilePanelLoading } from "@/file-panels/loading";
++
++/** A PDF inside the file tab, drawn by the web engine's own viewer. Follows changes on disk. */
++export function PdfPreview({ file }: { file: PluginFile }) {
++  const [attempt, setAttempt] = useState(0);
++  const retry = useCallback(() => setAttempt((current) => current + 1), []);
++  return <PdfDocument key={attempt} file={file} onRetry={retry} />;
++}
++
++function PdfDocument({ file, onRetry }: { file: PluginFile; onRetry: () => void }) {
++  const { t } = useTranslation();
++  const state = useFileUrl(file);
++  let body;
++  if (state.status === "loading") {
++    body = <FilePanelLoading />;
++  } else if (state.status === "error") {
++    body = (
++      <View style={styles.centerState}>
++        <Text style={styles.errorText}>{state.error.message}</Text>
++        <Button variant="outline" onPress={onRetry}>
++          {t("common.actions.retry")}
++        </Button>
++      </View>
++    );
++  } else {
++    // The viewer's toolbar would offer a second download under the blob's random name.
++    body = <DocumentFrame url={`${state.url}#toolbar=0&navpanes=0`} testID="file-pdf-preview" />;
++  }
++  return <View style={styles.container}>{body}</View>;
++}
++
++const styles = StyleSheet.create((theme) => ({
++  container: { flex: 1, minHeight: 0 },
++  centerState: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    gap: theme.spacing[3],
++    padding: theme.spacing[4],
++  },
++  errorText: {
++    color: theme.colors.destructive,
++    fontSize: theme.fontSize.base,
++    textAlign: "center",
++  },
++}));
+diff --git a/packages/app/src/hooks/use-file-download.ts b/packages/app/src/hooks/use-file-download.ts
+index e9ccac6..7b0c0d0 100644
+--- a/packages/app/src/hooks/use-file-download.ts
++++ b/packages/app/src/hooks/use-file-download.ts
+@@ -1,6 +1,6 @@
+ import { useCallback, useMemo } from "react";
+ import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
+-import { useDownloadStore } from "@/stores/download-store";
++import { useDownloadStore, type DownloadAction } from "@/stores/download-store";
+ import { useFileExplorerActions } from "@/hooks/use-file-explorer-actions";
+ 
+ interface UseFileDownloadParams {
+@@ -20,7 +20,12 @@ export function useFileDownload({
+   serverId,
+   workspaceId,
+   workspaceRoot,
+-}: UseFileDownloadParams): (input: { fileName: string; path: string; cwd?: string }) => void {
++}: UseFileDownloadParams): (input: {
++  fileName: string;
++  path: string;
++  cwd?: string;
++  action?: DownloadAction;
++}) => Promise<string | null> {
+   const daemons = useHosts();
+   const daemonProfile = useMemo(
+     () => daemons.find((daemon) => daemon.serverId === serverId),
+@@ -39,11 +44,12 @@ export function useFileDownload({
+   const startDownload = useDownloadStore((state) => state.startDownload);
+ 
+   return useCallback(
+-    ({ fileName, path, cwd }) => {
++    ({ fileName, path, cwd, action }) => {
+       if (!workspaceScopeId) {
+-        return;
++        return Promise.resolve(null);
+       }
+-      void startDownload({
++      return startDownload({
++        action,
+         serverId,
+         scopeId: workspaceScopeId,
+         fileName,
+diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
+index 495a375..6c98ff5 100644
+--- a/packages/app/src/i18n/resources/ar.ts
++++ b/packages/app/src/i18n/resources/ar.ts
+@@ -2303,6 +2303,8 @@ export const ar: TranslationResources = {
+     dontAskAgain: "لا تسأل مرة أخرى",
+   },
+   downloads: {
++    saveFailed: "تعذّر حفظ الملف.",
++    previewFailed: "تعذّر فتح المعاينة.",
+     requestTokenFailed: "فشل طلب رمز التنزيل.",
+     hostUnavailable: "مضيف التنزيل غير متاح.",
+     cancelled: "تم إلغاء التنزيل.",
+@@ -2362,6 +2364,7 @@ export const ar: TranslationResources = {
+       directoryMissing: "لم يتم العثور على دليل Workspace.",
+       loading: "جارٍ تحميل الملف...",
+       noPreview: "لا تتوفر معاينة",
++      systemPreview: "معاينة",
+       binaryPreviewUnavailable: "المعاينة الثنائية غير متاحة",
+       tooLargeToDisplay: "هذا الملف كبير جدًا بحيث لا يمكن عرضه",
+       documentUnsupported: "لا يمكن عرض ملفات {{type}} على هذا الجهاز",
+diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
+index a3c2615..be72315 100644
+--- a/packages/app/src/i18n/resources/en.ts
++++ b/packages/app/src/i18n/resources/en.ts
+@@ -2333,6 +2333,8 @@ export const en = {
+     dontAskAgain: "Don't ask again",
+   },
+   downloads: {
++    saveFailed: "Could not save the file.",
++    previewFailed: "Could not open the preview.",
+     requestTokenFailed: "Failed to request download token.",
+     hostUnavailable: "Download host is unavailable.",
+     cancelled: "Download was cancelled.",
+@@ -2392,6 +2394,7 @@ export const en = {
+       directoryMissing: "Workspace directory not found.",
+       loading: "Loading file...",
+       noPreview: "No preview available",
++      systemPreview: "Preview",
+       binaryPreviewUnavailable: "Binary preview unavailable",
+       tooLargeToDisplay: "This file is too large to display",
+       documentUnsupported: "{{type}} files can't be shown on this device",
+diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
+index 0dd8921..611d1a7 100644
+--- a/packages/app/src/i18n/resources/es.ts
++++ b/packages/app/src/i18n/resources/es.ts
+@@ -2360,6 +2360,8 @@ export const es: TranslationResources = {
+     dontAskAgain: "no vuelvas a preguntar",
+   },
+   downloads: {
++    saveFailed: "No se pudo guardar el archivo.",
++    previewFailed: "No se pudo abrir la vista previa.",
+     requestTokenFailed: "No se pudo solicitar el token de descarga.",
+     hostUnavailable: "El host de descarga no está disponible.",
+     cancelled: "La descarga fue cancelada.",
+@@ -2419,6 +2421,7 @@ export const es: TranslationResources = {
+       directoryMissing: "No se encontró el directorio de Workspace.",
+       loading: "Cargando archivo...",
+       noPreview: "No hay vista previa disponible",
++      systemPreview: "Vista previa",
+       binaryPreviewUnavailable: "Vista previa binaria no disponible",
+       tooLargeToDisplay: "Este archivo es demasiado grande para mostrarlo",
+       documentUnsupported: "Los archivos {{type}} no se pueden mostrar en este dispositivo",
+diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
+index 8bdf7e7..be34264 100644
+--- a/packages/app/src/i18n/resources/fr.ts
++++ b/packages/app/src/i18n/resources/fr.ts
+@@ -2357,6 +2357,8 @@ export const fr: TranslationResources = {
+     dontAskAgain: "Ne plus demander",
+   },
+   downloads: {
++    saveFailed: "Impossible d’enregistrer le fichier.",
++    previewFailed: "Impossible d’ouvrir l’aperçu.",
+     requestTokenFailed: "Impossible d’obtenir le token de téléchargement.",
+     hostUnavailable: "L’hôte de téléchargement est indisponible.",
+     cancelled: "Téléchargement annulé.",
+@@ -2416,6 +2418,7 @@ export const fr: TranslationResources = {
+       directoryMissing: "Répertoire de l’espace de travail introuvable.",
+       loading: "Chargement du fichier…",
+       noPreview: "Aucun aperçu disponible",
++      systemPreview: "Aperçu",
+       binaryPreviewUnavailable: "Aperçu indisponible pour un fichier binaire",
+       tooLargeToDisplay: "Ce fichier est trop volumineux pour être affiché",
+       documentUnsupported: "Les fichiers {{type}} ne peuvent pas être affichés sur cet appareil",
+diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
+index 0ccdb12..8cbd8f0 100644
+--- a/packages/app/src/i18n/resources/ja.ts
++++ b/packages/app/src/i18n/resources/ja.ts
+@@ -2327,6 +2327,8 @@ export const ja: TranslationResources = {
+     dontAskAgain: "次回から確認しない",
+   },
+   downloads: {
++    saveFailed: "ファイルを保存できませんでした。",
++    previewFailed: "プレビューを開けませんでした。",
+     requestTokenFailed: "ダウンロードトークンのリクエストに失敗しました。",
+     hostUnavailable: "ダウンロードホストが利用できません。",
+     cancelled: "ダウンロードがキャンセルされました。",
+@@ -2386,6 +2388,7 @@ export const ja: TranslationResources = {
+       directoryMissing: "ワークスペースディレクトリが見つかりません。",
+       loading: "ファイルを読み込み中...",
+       noPreview: "プレビューが利用できません",
++      systemPreview: "プレビュー",
+       binaryPreviewUnavailable: "バイナリプレビューが利用できません",
+       tooLargeToDisplay: "このファイルは大きすぎて表示できません",
+       documentUnsupported: "{{type}} ファイルはこのデバイスでは表示できません",
+diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
+index 7281ade..9c48d0b 100644
+--- a/packages/app/src/i18n/resources/ko.ts
++++ b/packages/app/src/i18n/resources/ko.ts
+@@ -2315,6 +2315,8 @@ export const ko: TranslationResources = {
+     dontAskAgain: "다시 묻지 않기",
+   },
+   downloads: {
++    saveFailed: "파일을 저장할 수 없습니다.",
++    previewFailed: "미리보기를 열 수 없습니다.",
+     requestTokenFailed: "다운로드 토큰을 요청하지 못했습니다.",
+     hostUnavailable: "다운로드 호스트를 사용할 수 없습니다.",
+     cancelled: "다운로드가 취소되었습니다.",
+@@ -2374,6 +2376,7 @@ export const ko: TranslationResources = {
+       directoryMissing: "워크스페이스 디렉터리를 찾을 수 없습니다.",
+       loading: "파일 불러오는 중...",
+       noPreview: "사용 가능한 미리보기가 없습니다",
++      systemPreview: "미리보기",
+       binaryPreviewUnavailable: "바이너리 미리보기를 사용할 수 없습니다",
+       tooLargeToDisplay: "이 파일은 너무 커서 표시할 수 없습니다",
+       documentUnsupported: "{{type}} 파일은 이 기기에서 표시할 수 없습니다",
+diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
+index 29c6e1e..7f2e848 100644
+--- a/packages/app/src/i18n/resources/pt-BR.ts
++++ b/packages/app/src/i18n/resources/pt-BR.ts
+@@ -2344,6 +2344,8 @@ export const ptBR: TranslationResources = {
+     dontAskAgain: "Não perguntar novamente",
+   },
+   downloads: {
++    saveFailed: "Não foi possível salvar o arquivo.",
++    previewFailed: "Não foi possível abrir a visualização.",
+     requestTokenFailed: "Falha ao solicitar token de download.",
+     hostUnavailable: "Host de download indisponível.",
+     cancelled: "Download cancelado.",
+@@ -2403,6 +2405,7 @@ export const ptBR: TranslationResources = {
+       directoryMissing: "Diretório do workspace não encontrado.",
+       loading: "Carregando arquivo...",
+       noPreview: "Nenhuma prévia disponível",
++      systemPreview: "Visualizar",
+       binaryPreviewUnavailable: "Prévia binária indisponível",
+       tooLargeToDisplay: "Este arquivo é grande demais para exibir",
+       documentUnsupported: "Arquivos {{type}} não podem ser exibidos neste dispositivo",
+diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
+index 01c6e81..292683d 100644
+--- a/packages/app/src/i18n/resources/ru.ts
++++ b/packages/app/src/i18n/resources/ru.ts
+@@ -2344,6 +2344,8 @@ export const ru: TranslationResources = {
+     dontAskAgain: "Больше не спрашивать",
+   },
+   downloads: {
++    saveFailed: "Не удалось сохранить файл.",
++    previewFailed: "Не удалось открыть предпросмотр.",
+     requestTokenFailed: "Не удалось запросить токен загрузки.",
+     hostUnavailable: "Хост загрузки недоступен.",
+     cancelled: "Загрузка отменена.",
+@@ -2403,6 +2405,7 @@ export const ru: TranslationResources = {
+       directoryMissing: "Каталог рабочего пространства не найден.",
+       loading: "Загрузка файла...",
+       noPreview: "Предварительный просмотр недоступен",
++      systemPreview: "Предпросмотр",
+       binaryPreviewUnavailable: "Предварительный просмотр двоичного файла недоступен.",
+       tooLargeToDisplay: "Этот файл слишком велик для отображения",
+       documentUnsupported: "Файлы {{type}} нельзя показать на этом устройстве",
+diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
+index bf9842e..506165a 100644
+--- a/packages/app/src/i18n/resources/zh-CN.ts
++++ b/packages/app/src/i18n/resources/zh-CN.ts
+@@ -2279,6 +2279,8 @@ export const zhCN: TranslationResources = {
+     dontAskAgain: "不再询问",
+   },
+   downloads: {
++    saveFailed: "无法保存文件。",
++    previewFailed: "无法打开预览。",
+     requestTokenFailed: "请求下载 token 失败。",
+     hostUnavailable: "下载 Host 不可用。",
+     cancelled: "下载已取消。",
+@@ -2338,6 +2340,7 @@ export const zhCN: TranslationResources = {
+       directoryMissing: "未找到 workspace 目录。",
+       loading: "正在加载文件...",
+       noPreview: "没有可用预览",
++      systemPreview: "预览",
+       binaryPreviewUnavailable: "二进制预览不可用",
+       tooLargeToDisplay: "此文件过大，无法显示",
+       documentUnsupported: "无法在此设备上显示 {{type}} 文件",
+diff --git a/packages/app/src/stores/download-store.test.ts b/packages/app/src/stores/download-store.test.ts
+index 4d176f6..b3820f2 100644
+--- a/packages/app/src/stores/download-store.test.ts
++++ b/packages/app/src/stores/download-store.test.ts
+@@ -5,6 +5,7 @@ import {
+   MAX_SESSION_DOWNLOAD_BYTES,
+   useDownloadStore,
+   type Download,
++  type DownloadAction,
+   type DownloadedBytes,
+ } from "@/stores/download-store";
+ import type {
+@@ -91,6 +92,8 @@ interface StartInput {
+   reader?: ReturnType<typeof createFileReader>;
+   saver?: ReturnType<typeof createFileSaver>;
+   fetchFile?: typeof fetch;
++  action?: DownloadAction;
++  deliverFile?: (file: Blob, fileName: string, action: DownloadAction) => Promise<void>;
+ }
+ 
+ async function startDownload(input: StartInput): Promise<Download | undefined> {
+@@ -109,6 +112,8 @@ async function startDownload(input: StartInput): Promise<Download | undefined> {
+     requestFileDownloadToken: token.request,
+     readFile: reader.read,
+     saveFile: saver.save,
++    ...(input.action ? { action: input.action } : {}),
++    ...(input.deliverFile ? { deliverFile: input.deliverFile } : {}),
+     fetchFile: input.fetchFile ?? (async () => new Response(FILE_BYTES)),
+   });
+   const { activeDownloadId, downloads } = useDownloadStore.getState();
+@@ -316,3 +321,73 @@ describe("download store transport selection", () => {
+     expect(saver.savedFiles).toEqual([]);
+   });
+ });
++
++describe("download delivery", () => {
++  beforeEach(() => {
++    useDownloadStore.setState({ downloads: new Map(), activeDownloadId: null });
++  });
++
++  function createDelivery(failure?: Error) {
++    const delivered: Array<{ text: string; fileName: string; action: DownloadAction }> = [];
++    return {
++      delivered,
++      deliver: async (file: Blob, fileName: string, action: DownloadAction) => {
++        if (failure) throw failure;
++        delivered.push({ text: await file.text(), fileName, action });
++      },
++    };
++  }
++
++  const directInput = {
++    profile: profileWith([localTcpConnection]),
++    activeConnectionId: localTcpConnection.id,
++    fetchFile: async () => new Response("relay download payload"),
++  };
++
++  it("hands a direct download over to be saved by default", async () => {
++    const delivery = createDelivery();
++
++    const download = await startDownload({ ...directInput, deliverFile: delivery.deliver });
++
++    expect(download).toMatchObject({ status: "complete" });
++    expect(delivery.delivered).toEqual([
++      { text: "relay download payload", fileName: FILE_NAME, action: "save" },
++    ]);
++  });
++
++  it("leaves no download entry behind once a preview has opened", async () => {
++    const delivery = createDelivery();
++
++    const download = await startDownload({
++      ...directInput,
++      action: "preview",
++      deliverFile: delivery.deliver,
++    });
++
++    expect(download).toBeUndefined();
++    expect(delivery.delivered).toMatchObject([{ action: "preview" }]);
++  });
++
++  it("does not report a download as complete when the device refuses the file", async () => {
++    const delivery = createDelivery(new Error("not saved"));
++
++    const download = await startDownload({ ...directInput, deliverFile: delivery.deliver });
++
++    expect(download).toMatchObject({ status: "error", message: "not saved" });
++  });
++
++  it("asks for a preview of a file read over the session", async () => {
++    const saver = createFileSaver();
++
++    await startDownload({
++      profile: profileWith([relayConnection]),
++      activeConnectionId: relayConnection.id,
++      action: "preview",
++      saver,
++    });
++
++    expect(saver.savedFiles).toEqual([
++      { bytes: FILE_BYTES, fileName: FILE_NAME, mimeType: MIME_TYPE, action: "preview" },
++    ]);
++  });
++});
+diff --git a/packages/app/src/stores/download-store.ts b/packages/app/src/stores/download-store.ts
+index ae7ac64..4df6b64 100644
+--- a/packages/app/src/stores/download-store.ts
++++ b/packages/app/src/stores/download-store.ts
+@@ -4,8 +4,15 @@ import * as LegacyFileSystem from "expo-file-system/legacy";
+ import * as Sharing from "expo-sharing";
+ import type { HostProfile } from "@/types/host-connection";
+ import { buildDaemonWebSocketUrl } from "@/utils/daemon-endpoints";
+-import { isWeb } from "@/constants/platform";
++import { hasHarmonyFiles, isWeb } from "@/constants/platform";
+ import { i18n } from "@/i18n/i18next";
++import {
++  deliverHarmonyFile,
++  readResponseInMemory,
++  type DownloadAction,
++} from "@/utils/harmonyos-files";
++
++export type { DownloadAction };
+ 
+ interface DownloadProgress {
+   percent: number;
+@@ -23,6 +30,8 @@ export interface DownloadedBytes {
+   bytes: Uint8Array;
+   fileName: string;
+   mimeType: string | null;
++  /** Only set for a preview; saving is the default. */
++  action?: DownloadAction;
+ }
+ 
+ export interface Download {
+@@ -59,7 +68,10 @@ interface DownloadState {
+     readFile: (path: string, maxBytes: number) => Promise<{ bytes: Uint8Array; size: number }>;
+     saveFile?: typeof saveDownloadedBytes;
+     fetchFile?: typeof fetch;
+-  }) => Promise<void>;
++    /** `preview` shows the file without keeping a copy. Only HarmonyOS offers it. */
++    action?: DownloadAction;
++    deliverFile?: typeof deliverWebFile;
++  }) => Promise<string | null>;
+ 
+   updateProgress: (id: string, progress: DownloadProgress) => void;
+   completeDownload: (id: string) => void;
+@@ -87,6 +99,8 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
+     readFile,
+     saveFile = saveDownloadedBytes,
+     fetchFile = fetch,
++    action = "save",
++    deliverFile = deliverWebFile,
+   }) => {
+     const id = generateDownloadId();
+     const download: Download = {
+@@ -102,6 +116,11 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
+       downloads: new Map(state.downloads).set(id, download),
+       activeDownloadId: id,
+     }));
++    // An opened preview is its own confirmation; a saved file keeps its toast.
++    const settle = () => {
++      if (action === "preview") get().dismissDownload(id);
++      else get().completeDownload(id);
++    };
+ 
+     try {
+       const tokenResponse = await requestFileDownloadToken(path);
+@@ -130,16 +149,13 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
+             `File transfer incomplete: expected ${size} bytes, received ${bytes.byteLength}.`,
+           );
+         }
+-        const savedUri = await saveFile({
+-          bytes,
+-          fileName: resolvedFileName,
+-          mimeType: tokenResponse.mimeType,
+-        });
+-        get().completeDownload(id);
++        const sessionFile = { bytes, fileName: resolvedFileName, mimeType: tokenResponse.mimeType };
++        const savedUri = await saveFile(withAction(sessionFile, action));
++        settle();
+         if (savedUri !== null) {
+           await shareSavedFile(savedUri, tokenResponse.mimeType, resolvedFileName);
+         }
+-        return;
++        return null;
+       }
+       if (!downloadTarget.baseUrl) {
+         throw new Error(i18n.t("downloads.hostUnavailable"));
+@@ -149,9 +165,9 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
+ 
+       if (isWeb) {
+         const file = await fetchDownload(fetchFile, downloadUrl);
+-        saveBrowserFile(file, resolvedFileName);
+-        get().completeDownload(id);
+-        return;
++        await deliverFile(file, resolvedFileName, action);
++        settle();
++        return null;
+       }
+ 
+       const downloadStartTime = Date.now();
+@@ -194,9 +210,11 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
+       get().completeDownload(id);
+ 
+       await shareSavedFile(result.uri, tokenResponse.mimeType, resolvedFileName);
++      return null;
+     } catch (error) {
+       const message = error instanceof Error ? error.message : i18n.t("downloads.failed");
+       get().failDownload(id, message);
++      return message;
+     }
+   },
+ 
+@@ -353,12 +371,22 @@ async function fetchDownload(fetchFile: typeof fetch, url: string): Promise<Blob
+   }
+   try {
+     // The body streams after the headers, so the connection can still drop here.
+-    return await response.blob();
++    return await (hasHarmonyFiles ? readResponseInMemory(response) : response.blob());
+   } catch {
+     throw new Error(i18n.t("downloads.failed"));
+   }
+ }
+ 
++function withAction(file: DownloadedBytes, action: DownloadAction): DownloadedBytes {
++  return action === "preview" ? { ...file, action } : file;
++}
++
++/** Resolves once the file has reached the user. */
++async function deliverWebFile(file: Blob, fileName: string, action: DownloadAction): Promise<void> {
++  if (hasHarmonyFiles) await deliverHarmonyFile(file, fileName, action);
++  else saveBrowserFile(file, fileName);
++}
++
+ /**
+  * Saves bytes read over the session. Web and Electron hand them to the browser's download
+  * manager and return `null`; native writes the file and returns its URI for the share sheet.
+@@ -367,11 +395,13 @@ async function saveDownloadedBytes({
+   bytes,
+   fileName,
+   mimeType,
++  action = "save",
+ }: DownloadedBytes): Promise<string | null> {
+   if (isWeb) {
+     const buffer = new ArrayBuffer(bytes.byteLength);
+     new Uint8Array(buffer).set(bytes);
+-    saveBrowserFile(new Blob([buffer], { type: mimeType ?? "application/octet-stream" }), fileName);
++    const file = new Blob([buffer], { type: mimeType ?? "application/octet-stream" });
++    await deliverWebFile(file, fileName, action);
+     return null;
+   }
+   // Resolve and write in one tick so two downloads of the same name cannot pick the same path.
+diff --git a/packages/app/src/utils/harmonyos-files.test.ts b/packages/app/src/utils/harmonyos-files.test.ts
+new file mode 100644
+index 0000000..ef58fb8
+--- /dev/null
++++ b/packages/app/src/utils/harmonyos-files.test.ts
+@@ -0,0 +1,121 @@
++// @vitest-environment jsdom
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { i18n } from "@/i18n/i18next";
++import {
++  canSystemPreview,
++  deliverHarmonyFile,
++  isPdf,
++  readResponseInMemory,
++} from "./harmonyos-files";
++
++type Requests = Record<string, { id: string; action: string }>;
++const host = window as Window & { __PASEO_HARMONY_DOWNLOADS__?: Requests };
++
++const BLOB_URL = "blob:paseo://app/1234";
++let clicked: Array<{ href: string; download: string; requested: Requests }> = [];
++const revoked: string[] = [];
++
++beforeEach(() => {
++  clicked = [];
++  revoked.length = 0;
++  URL.createObjectURL = () => BLOB_URL;
++  URL.revokeObjectURL = (url) => void revoked.push(url);
++  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
++    function (this: HTMLAnchorElement) {
++      clicked.push({
++        href: this.href,
++        download: this.download,
++        requested: { ...host.__PASEO_HARMONY_DOWNLOADS__ },
++      });
++    },
++  );
++});
++
++afterEach(() => {
++  vi.restoreAllMocks();
++  vi.useRealTimers();
++});
++
++function answer(id: string, ok: boolean) {
++  window.dispatchEvent(new CustomEvent("paseo-file-result", { detail: { id, ok } }));
++}
++
++describe("deliverHarmonyFile", () => {
++  it("registers the request before the host sees the download and waits for its answer", async () => {
++    let settled = false;
++    const delivery = deliverHarmonyFile(new Blob(["pdf"]), "report.pdf", "preview").then(() => {
++      settled = true;
++      return null;
++    });
++
++    expect(clicked).toHaveLength(1);
++    expect(clicked[0]).toMatchObject({ href: BLOB_URL, download: "report.pdf" });
++    const request = clicked[0].requested[BLOB_URL];
++    expect(request.action).toBe("preview");
++
++    answer("someone-else", true);
++    await Promise.resolve();
++    expect(settled).toBe(false);
++
++    answer(request.id, true);
++    await delivery;
++    expect(revoked).toEqual([BLOB_URL]);
++    expect(host.__PASEO_HARMONY_DOWNLOADS__?.[BLOB_URL]).toBeUndefined();
++  });
++
++  it.each([
++    ["save", "downloads.saveFailed"],
++    ["preview", "downloads.previewFailed"],
++  ] as const)("fails a %s the host could not complete", async (action, message) => {
++    const delivery = deliverHarmonyFile(new Blob(["x"]), "a.pdf", action);
++    answer(clicked[0].requested[BLOB_URL].id, false);
++
++    await expect(delivery).rejects.toThrow(i18n.t(message));
++  });
++
++  it("fails when the host never answers", async () => {
++    vi.useFakeTimers();
++    const delivery = deliverHarmonyFile(new Blob(["x"]), "a.pdf", "save");
++    const failure = expect(delivery).rejects.toThrow(i18n.t("downloads.saveFailed"));
++
++    await vi.advanceTimersByTimeAsync(120_000);
++
++    await failure;
++    expect(revoked).toEqual([BLOB_URL]);
++  });
++});
++
++describe("readResponseInMemory", () => {
++  it("builds the file from the bytes instead of asking the response for a blob", async () => {
++    const response = new Response("%PDF-1.4", { headers: { "content-type": "application/pdf" } });
++    const blob = vi.spyOn(response, "blob");
++
++    const file = await readResponseInMemory(response);
++
++    expect(file.size).toBe(8);
++    expect(file.type).toBe("application/pdf");
++    expect(blob).not.toHaveBeenCalled();
++  });
++});
++
++describe("canSystemPreview", () => {
++  it.each(["a.pdf", "Slides.PPTX", "dir/report.docx", "sheet.xls", "song.m4a", "clip.mp4"])(
++    "offers the system preview for %s",
++    (path) => expect(canSystemPreview(path)).toBe(true),
++  );
++
++  it.each(["archive.zip", "index.ts", "notes.txt", "photo.png", "pdf", "noext."])(
++    "does not offer it for %s",
++    (path) => expect(canSystemPreview(path)).toBe(false),
++  );
++});
++
++describe("isPdf", () => {
++  it.each(["a.pdf", "A.PDF", "dir/中文 报告#1 (终版).pdf"])("shows %s in the tab", (path) =>
++    expect(isPdf(path)).toBe(true),
++  );
++
++  it.each(["pdf", "a.pdf.zip", "a.docx", "a.pdfx"])("leaves %s to the other views", (path) =>
++    expect(isPdf(path)).toBe(false),
++  );
++});
+diff --git a/packages/app/src/utils/harmonyos-files.ts b/packages/app/src/utils/harmonyos-files.ts
+new file mode 100644
+index 0000000..d613a0e
+--- /dev/null
++++ b/packages/app/src/utils/harmonyos-files.ts
+@@ -0,0 +1,95 @@
++import { i18n } from "@/i18n/i18next";
++
++export type DownloadAction = "save" | "preview";
++
++/** Formats the file panel cannot show and the HarmonyOS system preview can. */
++const SYSTEM_PREVIEW_EXTENSIONS = new Set([
++  "pdf",
++  "doc",
++  "docx",
++  "xls",
++  "xlsx",
++  "ppt",
++  "pptx",
++  "ofd",
++  "mp3",
++  "m4a",
++  "aac",
++  "ogg",
++  "wav",
++  "mp4",
++  "mkv",
++]);
++
++const RESULT_TIMEOUT_MS = 120_000;
++
++// A tab reads the whole PDF, over the relay too, as soon as it opens. Larger files wait for the
++// reader to ask: system preview or download.
++export const MAX_INLINE_PDF_BYTES = 32 * 1024 * 1024;
++
++type HarmonyDownloadHost = Window & {
++  __PASEO_HARMONY_DOWNLOADS__?: Record<string, { id: string; action: DownloadAction }>;
++};
++
++/**
++ * ArkWeb fails `response.blob()` for network bodies of a few tens of megabytes (24 MB passed,
++ * 40 MB did not on API 26), while reading the same bytes and building the Blob works.
++ */
++export async function readResponseInMemory(response: Response): Promise<Blob> {
++  const type = response.headers.get("content-type") ?? "";
++  return new Blob([await response.arrayBuffer()], { type });
++}
++
++export function isPdf(path: string): boolean {
++  return /\.pdf$/i.test(path);
++}
++
++export function canSystemPreview(path: string): boolean {
++  const name = path.split(/[\\/]/).pop() ?? "";
++  const dot = name.lastIndexOf(".");
++  return dot > 0 && SYSTEM_PREVIEW_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
++}
++
++/**
++ * Hands a file to the native host through an ordinary download. The host reads the request
++ * filed under the blob URL, saves or previews the file, and answers with `paseo-file-result`.
++ */
++export function deliverHarmonyFile(
++  file: Blob,
++  fileName: string,
++  action: DownloadAction,
++): Promise<void> {
++  const host = window as HarmonyDownloadHost;
++  const requests = (host.__PASEO_HARMONY_DOWNLOADS__ ??= {});
++  const id = crypto.randomUUID();
++  const url = URL.createObjectURL(file);
++  requests[url] = { id, action };
++
++  return new Promise((resolve, reject) => {
++    const finish = (ok: boolean) => {
++      clearTimeout(timeout);
++      window.removeEventListener("paseo-file-result", receive);
++      delete requests[url];
++      URL.revokeObjectURL(url);
++      if (ok) resolve();
++      else {
++        const key = action === "preview" ? "downloads.previewFailed" : "downloads.saveFailed";
++        reject(new Error(i18n.t(key)));
++      }
++    };
++    const receive = (event: Event) => {
++      const result = (event as CustomEvent<{ id: string; ok: boolean }>).detail;
++      if (result?.id === id) finish(result.ok);
++    };
++    const timeout = setTimeout(() => finish(false), RESULT_TIMEOUT_MS);
++    window.addEventListener("paseo-file-result", receive);
++
++    const link = document.createElement("a");
++    link.href = url;
++    link.download = fileName;
++    link.rel = "noopener";
++    document.body.appendChild(link);
++    link.click();
++    link.remove();
++  });
++}

@@ -2,6 +2,12 @@
   "string": [
     { "name": "dialog_cancel", "value": "取消" },
     { "name": "dialog_confirm", "value": "确定" },
+    { "name": "download_saved_title", "value": "已保存到下载目录" },
+    { "name": "download_folder", "value": "文件管理 › 下载" },
+    { "name": "download_open", "value": "打开" },
+    { "name": "download_done", "value": "完成" },
+    { "name": "download_failed", "value": "无法保存文件。" },
+    { "name": "preview_failed", "value": "无法打开预览。" },
     { "name": "microphone_permission_reason", "value": "用于听写和语音模式中的语音录制。" }
   ]
 }

@@ -111,17 +111,30 @@ rendered while the menu is up. `useOpenKebabMenuVisibility`
 sidebar rows: it owns `open`, hands the menu its controlled props, and ORs `open` into the
 row's own `showKebab`.
 
-## Native fallback
+## Where nothing hovers
 
-Hover doesn't exist on touch devices. Anything you hide behind hover must have a non-hover path on native and compact layouts:
+Anything you hide behind hover needs another way in on native, on compact layouts, in a touch browser, and under a finger on a laptop with a touch screen. A touch tablet gets the wide layout, and in a web view `isNative` is false there, so neither flag tells you whether the user can hover.
 
 ```tsx
-const showControls = isHovered || isNative || isCompact;
+const alwaysShow = useAlwaysShowHoverControls();
+const showControls = isHovered || alwaysShow;
 ```
 
-`isNative` and `isCompact` come from `@/constants/platform` and `@/constants/layout`. Don't use `Platform.OS === "ios"` as a proxy.
+`useAlwaysShowHoverControls` (`packages/app/src/hooks/use-always-show-hover-controls.ts`) is true on a compact layout, wherever `(hover: hover) and (pointer: fine)` does not match (which includes native), and on a device that does match once a finger has used it, until the mouse moves. Don't test `(hover: none)`: ArkWeb on a touch tablet reports `(hover: hover)`.
 
-`onPointerEnter` / `onPointerLeave` are DOM events. They do not fire on native. You do not need to gate them — on native, hover is unreachable anyway and visibility is driven by `isNative` / `isCompact` in your show-the-controls expression above. This is why the workspace row's pointer events are not wrapped in `if (isWeb)`.
+A laptop with a touch screen matches the fine-pointer query and reports no coarse pointer, so only pointer events show the finger. `packages/app/src/hooks/touch-input.ts` reads them:
+
+- What changes the layout waits for the tap to land (`useTouchInUse`). A control that appeared on the way down would take the tap.
+- What pops up decides per press (`isPressFromTouch`), so a hover card or tooltip stays shut for a finger.
+- A menu a finger opens can appear under the resting mouse, and the browser reports the mouse entering it. React counts a portal as part of the component that rendered it, so check that the event's target is inside your trigger's element.
+
+What opens on hover needs a press path. `Tooltip` with `enabledOnMobile` opens on press for a finger. `HoverCard` stays shut for one, so give its content a sheet or another route (`onFingerPress` where the pointer is fine).
+
+A control that never leaves needs its own room. Don't let it sit on top of a label.
+
+Layout decisions still use `useIsCompactFormFactor`. Information added only where there is room, such as the sidebar's service summary, keeps its layout condition.
+
+`onPointerEnter` / `onPointerLeave` are DOM events. They do not fire on native, and you do not need to gate them: visibility there comes from the hook. This is why the workspace row's pointer events are not wrapped in `if (isWeb)`.
 
 ## What about `Pressable.onHoverIn` / `onHoverOut`?
 
@@ -148,7 +161,7 @@ Before opening a PR that touches hover:
 - [ ] The hover trigger's bounding box contains every element the user might mouse into while interacting with the feature.
 - [ ] Hovered state does **not** change the trigger's outer geometry (`width`, `height`, `padding`, `borderWidth`, mount/unmount of siblings that shift it). Internal swaps fit inside a fixed `minHeight` / `minWidth`.
 - [ ] Revealed content inside the trigger uses `opacity` + `pointerEvents`, not conditional rendering, if mounting it would reflow the trigger.
-- [ ] Visibility on native and compact layouts works without hover (`isHovered || isNative || isCompact`).
+- [ ] Everything works without hover (`isHovered || useAlwaysShowHoverControls()`), including a wide layout under touch.
 - [ ] A menu opened from the revealed trigger keeps the trigger rendered while it is open, so losing hover can't strand it.
 - [ ] If the revealed content sits in a separate layer (portal, floating panel) and the user can point at it, it is a `HoverCard`.
 - [ ] You opened the dev server, hovered the trigger, and slowly moved the mouse along **every** revealed element — including any visible gaps — without losing hover state.

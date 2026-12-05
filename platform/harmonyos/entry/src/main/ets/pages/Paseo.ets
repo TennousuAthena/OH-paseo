@@ -8,6 +8,7 @@ import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { harmonyPush } from '../push/HarmonyPush';
 import { APP_EDITION, APP_NAME } from '../config/AppBrand';
+import { HarmonyDownloads, harmonyPreviewSupported } from '../files/HarmonyDownloads';
 
 const DOMAIN = 0x0005;
 const TAG = 'OHPaseoClient';
@@ -17,6 +18,7 @@ const APP_ORIGIN = 'paseo://app';
 @Component
 struct Paseo {
   controller: webview.WebviewController = new webview.WebviewController();
+  private readonly downloads: HarmonyDownloads = new HarmonyDownloads(this.controller);
   private loadTimer: number = -1;
   private barTimer: number = -1;
   private barColor: string = '';
@@ -146,8 +148,10 @@ struct Paseo {
     if (this.interceptScan(request)) return true;
     const target = request.getRequestUrl();
     if (this.isInternalLink(target)) return false;
-    // Passive embedded previews stay in their frame; clicked links leave the app.
-    if (!request.isMainFrame() && !request.isRequestGesture()) return false;
+    // Passive embedded previews stay in their frame; clicked links leave the app. The app's own
+    // previews (data: HTML, blob: PDF) load right after a tap, which ArkWeb counts as a gesture.
+    const ownPreview = /^(data:|blob:paseo:\/\/app\/)/i.test(target);
+    if (!request.isMainFrame() && (ownPreview || !request.isRequestGesture())) return false;
     this.openExternal(target);
     return true;
   }
@@ -274,7 +278,8 @@ struct Paseo {
       }
       if (path === '__native/capabilities.js') {
         response.setResponseMimeType('text/javascript');
-        response.setResponseData(`window.__PASEO_HARMONY_APP__ = true; window.__PASEO_HARMONY_SCAN__ = ${this.scannerAvailable}; window.__PASEO_HARMONY_PUSH__ = ${harmonyPush.supported};`);
+        response.setResponseData(`window.__PASEO_HARMONY_APP__ = true; window.__PASEO_HARMONY_SCAN__ = ${this.scannerAvailable}; window.__PASEO_HARMONY_PUSH__ = ${harmonyPush.supported}; ` +
+          `window.__PASEO_HARMONY_FILES__ = true; window.__PASEO_HARMONY_PREVIEW__ = ${harmonyPreviewSupported};`);
         response.setResponseCode(200);
         response.setReasonMessage('OK');
         return response;
@@ -426,6 +431,7 @@ struct Paseo {
           // User-added LAN hosts can use ws://; the application shell stays bundled.
           .mixedMode(MixedMode.All)
           .multiWindowAccess(true)
+          .onControllerAttached(() => this.downloads.attach(this.getUIContext()))
           .onPermissionRequest((event) => {
             if (event) this.handleMediaPermission(event.request);
           })
