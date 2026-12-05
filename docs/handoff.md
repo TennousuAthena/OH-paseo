@@ -6,7 +6,7 @@
 
 状态：
 
-- 改动在 `release` 分支，2026-12-05 以 [`harmonyos-v0.19.1`](https://github.com/TennousuAthena/OH-paseo/releases/tag/harmonyos-v0.19.1) 发布，附件是未签名包和 `SHA256SUMS.txt`。真机只装了 MateBook Pro，见下。补丁在 `web/patches/0.19.1/`，快照 `runtime/verified-paseo-0.19.1` 应用 16 个补丁。下一节记录的 0.18.2 两项适配和原生壳改动一并带入。
+- 改动在 `release` 分支，2026-12-05 以 [`harmonyos-v0.19.1`](https://github.com/TennousuAthena/OH-paseo/releases/tag/harmonyos-v0.19.1) 发布，附件是未签名包和 `SHA256SUMS.txt`。真机装过 MateBook Pro 和 MatePad Pro，见下。补丁在 `web/patches/0.19.1/`，快照 `runtime/verified-paseo-0.19.1` 应用 16 个补丁。下一节记录的 0.18.2 两项适配和原生壳改动一并带入。
 - 调试包 `artifacts/OH-Paseo-0.19.1-universal-debug.hap`，SHA-256 `59f4d22f97ef0731329012f0fd0e18e7aee8d07cd6989b77bbf1e36da1ea848d`。
 - 发布包（未签名）`artifacts/OH-Paseo-0.19.1-universal-release-unsigned.hap`，SHA-256 `840bbd67c5a06851a8311e8db114822b6f5bd701ce728b0a871694f024663090`。网页资源与调试包一致，没有单独安装验证。
 - 发布包（本机调试签名，没有 DevTools）`artifacts/OH-Paseo-0.19.1-universal-release.hap`，SHA-256 `4997cb92a5e78d0a66e891cb4d226e41a15f0f60ff271d5157b5a6e2f26ff560`，网页资源与另两个包一致。
@@ -48,12 +48,22 @@
 - 同一台机器随后覆盖安装发布包，只确认了能启动并回到原工作区。
 - 上面的验证用的是加入手指操作修复之前的包。修复的验收见[触屏下的悬停控件](harmonyos-touch-controls.md#验证)。
 
+- MatePad Pro 真机（WEB-W00，API 26，中文，深色，无线 HDC），`OH-Paseo-0.19.1-universal-debug.hap`，隔离的开发 daemon 和 mock 模型提供方，直连，注入触摸。没有发现需要改代码的问题。以下全部通过：
+
+| 范围       | 内容                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 连接与对话 | URI 和表单直连、错误端口报错、冷启动恢复页面并重连、发送与插话、计划审批卡、提问卡、系统返回关闭菜单和面板、系统返回取消确认框 |
+| 触屏控件   | [横屏和竖屏清单](harmonyos-touch-controls.md#平板上的-0191)                                                                    |
+| 文件       | [内嵌 PDF、系统预览、下载和链接](harmonyos-files.md#matepad-pro-上的-0191)                                                     |
+
+接手时机上已经是 `0.19.1`，从 `0.18.2` 原位升级没有在平板上看到。系统确认框开着几分钟后，随后的删除标签报 `Transport closed (code 1006)`，重试成功；推断是确认框挂起了页面脚本。
+
 未覆盖：
 
-- 平板上的悬停控件清单、对话、内嵌 PDF、系统预览和下载。
+- 平板上的真人手指、从旧版原位升级、XLSX 和 PPTX 预览、打开中的 PDF 被删除或读取失败。
 - 手机上的内嵌 PDF、系统预览和下载。
 - MateBook Pro 之外的真机。
-- 中继、SSH、语音、扫码、推送送达、PDF 里的链接。
+- 中继、SSH、语音、扫码、推送送达。
 - 隐私政策链接的改动：该页面只在云智工坊显示。
 
 接手时注意：
@@ -63,7 +73,7 @@
 - 测试 daemon、端口桥接和模拟器的后台任务到时限被停止，没有重启。
 - 补丁按“一个补丁一个提交”维护在 `~/Library/Caches/ohpaseo-port-0.19.1/tree` 的 `chain` 分支，改动用 fixup 提交合入后以 `../tools/export.sh` 导出。缓存目录不在时按补丁文件重新建链。
 - MateBook Pro 真机现在装的是上面的 `0.19.1` 签名发布包（应用数据保留，装回 `0.18.2` 要先卸载）。临时主机、它在应用存储里留下的条目、下载的测试文件和界面偏好已还原，唤醒锁和息屏超时回到原值（0、-1），HDC 转发和测试 daemon 已撤。本轮开启的 USB 调试仍开着。下一节记录的未收尾现场也已清掉。
-- MatePad Pro 真机本轮没有改动，现场见下一节。
+- MatePad Pro 真机现在装的是上面的 `0.19.1` 签名发布包（应用数据保留）。临时主机、它在应用存储里留下的条目、下载的测试文件和界面偏好已还原，唤醒锁和息屏超时回到原值（0、600000 ms），HDC 已断开。剪贴板被复制测试覆盖过。
 
 ## 当前交接（2026-12-03）
 
