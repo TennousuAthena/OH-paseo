@@ -1,0 +1,109 @@
+diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
+index 4a4ebc9..d1ffbf3 100644
+--- a/packages/app/src/app/_layout.tsx
++++ b/packages/app/src/app/_layout.tsx
+@@ -8,10 +8,11 @@ import {
+   resolveDesktopDivisionLayout,
+ } from "@/window-layout";
+ import { AddHostProvider, AddHostFlowHost } from "@/hosts/add-host";
+-import { useSafeAreaInsets } from "react-native-safe-area-context";
++import { useWorkspaceSafeAreaInsets } from "@/hooks/use-workspace-safe-area-insets";
+ import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
+ import { useIsExplorerSidebarOpen } from "@/workspace-tabs/explorer-sidebar";
+ import { ComposerEditingSessionsProvider } from "@/composer/editing-session";
++import { HarmonyNavigation } from "@/components/harmonyos-navigation";
+ import { SheetHostScope } from "@/components/ui/isolated-bottom-sheet-modal";
+ import "@/styles/unistyles";
+ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+@@ -401,7 +402,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
+   const isDesktopAgentListOpen = usePanelStore((state) => state.desktop.agentListOpen);
+   const sidebarWidth = usePanelStore((state) => state.sidebarWidth);
+   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+-  const insets = useSafeAreaInsets();
++  const insets = useWorkspaceSafeAreaInsets();
+   const viewportWidth = windowWidth - insets.left - insets.right;
+   const divisionLayout = resolveDesktopDivisionLayout({
+     geometry: useWindowLayout(),
+@@ -962,6 +963,7 @@ function AppShell() {
+   return (
+     <MobilePanelsProvider>
+       <HorizontalScrollProvider>
++        <HarmonyNavigation />
+         <OpenProjectListener />
+         <AgentNavigationListener />
+         <AppWithSidebar>
+diff --git a/packages/app/src/components/left-sidebar.tsx b/packages/app/src/components/left-sidebar.tsx
+index 53c3808..b6bbac3 100644
+--- a/packages/app/src/components/left-sidebar.tsx
++++ b/packages/app/src/components/left-sidebar.tsx
+@@ -35,7 +35,7 @@ import {
+ } from "react-native-gesture-handler";
+ import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+ import { scheduleOnRN } from "react-native-worklets";
+-import { useSafeAreaInsets } from "react-native-safe-area-context";
++import { useWorkspaceSafeAreaInsets } from "@/hooks/use-workspace-safe-area-insets";
+ import { StyleSheet, useUnistyles } from "react-native-unistyles";
+ import {
+   TitlebarDragRegion,
+@@ -178,7 +178,7 @@ export const LeftSidebar = memo(function LeftSidebar({
+ }) {
+   const { theme } = useUnistyles();
+   const { t } = useTranslation();
+-  const insets = useSafeAreaInsets();
++  const insets = useWorkspaceSafeAreaInsets();
+   const windowInsets = useWindowSafeAreaInsets();
+   const isCompactLayout = useIsCompactFormFactor();
+   const activeWorkspace = useActiveWorkspaceSelection();
+@@ -604,7 +604,7 @@ function MobileSidebar({
+   insetsBottom,
+   closeSidebar,
+ }: MobileSidebarProps) {
+-  const insets = useSafeAreaInsets();
++  const insets = useWorkspaceSafeAreaInsets();
+   const hasActiveHostFilter = useSidebarViewStore((state) => state.hostFilters.length > 0);
+   const { gesture: closeGesture, gestureRef: closeGestureRef } = useCloseAgentListGesture();
+ 
+@@ -768,7 +768,7 @@ function DesktopSidebar({
+   const hasActiveHostFilter = useSidebarViewStore((state) => state.hostFilters.length > 0);
+   const setSidebarWidth = usePanelStore((state) => state.setSidebarWidth);
+   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+-  const insets = useSafeAreaInsets();
++  const insets = useWorkspaceSafeAreaInsets();
+   const viewportWidth = windowWidth - insets.left - insets.right;
+   const divisionLayout = resolveDesktopDivisionLayout({
+     geometry: useWindowLayout(),
+diff --git a/packages/app/src/constants/platform.ts b/packages/app/src/constants/platform.ts
+index f70f78f..08dca4d 100644
+--- a/packages/app/src/constants/platform.ts
++++ b/packages/app/src/constants/platform.ts
+@@ -22,6 +22,13 @@ import { isElectronRuntime, isElectronRuntimeMac } from "@/desktop/host";
+ /** Browser or Electron — the JS runtime has access to the DOM. */
+ export const isWeb = Platform.OS === "web";
+ 
++/** HarmonyOS tablet WebView, whose side camera inset must not offset the entire workspace. */
++export const isArkWebTablet =
++  isWeb &&
++  typeof navigator !== "undefined" &&
++  /Tablet; OpenHarmony/.test(navigator.userAgent) &&
++  /ArkWeb\//.test(navigator.userAgent);
++
+ /** iOS or Android — the JS runtime is React Native. */
+ export const isNative = Platform.OS !== "web";
+ 
+diff --git a/packages/app/src/hooks/use-workspace-safe-area-insets.ts b/packages/app/src/hooks/use-workspace-safe-area-insets.ts
+new file mode 100644
+index 0000000..32cb782
+--- /dev/null
++++ b/packages/app/src/hooks/use-workspace-safe-area-insets.ts
+@@ -0,0 +1,11 @@
++import { useSafeAreaInsets } from "react-native-safe-area-context";
++import { isArkWebTablet } from "@/constants/platform";
++
++/** Keep system bar insets while allowing the tablet workspace to reach both side edges. */
++export function useWorkspaceSafeAreaInsets() {
++  const insets = useSafeAreaInsets();
++  // ArkWeb exposes the MatePad side camera as a full-height 18px CSS inset.
++  // The workspace already has internal control spacing; offsetting its entire
++  // shell creates a blank strip beside the sidebar when the tablet rotates.
++  return isArkWebTablet ? { ...insets, left: 0, right: 0 } : insets;
++}

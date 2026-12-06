@@ -1,0 +1,59 @@
+diff --git a/packages/app/src/constants/harmonyos-brand.ts b/packages/app/src/constants/harmonyos-brand.ts
+index c34f69e..210c590 100644
+--- a/packages/app/src/constants/harmonyos-brand.ts
++++ b/packages/app/src/constants/harmonyos-brand.ts
+@@ -16,6 +16,7 @@ export const APP_DOCS_URL = IS_YUNZHI_EDITION
+ export const APP_RELEASES_URL = IS_YUNZHI_EDITION
+   ? `${HARMONYOS_REPOSITORY_URL}/releases`
+   : "https://paseo.sh/changelog";
++export const APP_FILING_NUMBER = process.env.EXPO_PUBLIC_HARMONYOS_APP_FILING_NUMBER ?? "";
+ export const APP_PRIVACY_URL = process.env.EXPO_PUBLIC_HARMONYOS_PRIVACY_URL ?? "";
+ 
+ // Apply only to product copy. Host commands, wire identifiers, upstream license
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index 8516ab4..7d9de22 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -75,7 +75,11 @@ import { Button } from "@/components/ui/button";
+ import { Switch } from "@/components/ui/switch";
+ import { CommunityLinks } from "@/components/community-links";
+ import { HARMONYOS_REPOSITORY_URL } from "@/constants/harmonyos";
+-import { APP_REPOSITORY_LABEL, IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
++import {
++  APP_FILING_NUMBER,
++  APP_REPOSITORY_LABEL,
++  IS_YUNZHI_EDITION,
++} from "@/constants/harmonyos-brand";
+ import { HarmonyBrandCredits } from "@/components/harmonyos-brand-credits";
+ import { openExternalUrl } from "@/utils/open-external-url";
+ import { SegmentedControl } from "@/components/ui/segmented-control";
+@@ -573,6 +577,9 @@ interface AboutSectionProps {
+ 
+ function AboutSection({ appVersionText, isDesktopApp, diagnostics }: AboutSectionProps) {
+   const { t } = useTranslation();
++  const handleOpenFiling = useCallback(() => {
++    void openExternalUrl("https://beian.miit.gov.cn/");
++  }, []);
+   const handleOpenHarmonyOS = useCallback(() => {
+     void openExternalUrl(HARMONYOS_REPOSITORY_URL);
+   }, []);
+@@ -587,6 +594,19 @@ function AboutSection({ appVersionText, isDesktopApp, diagnostics }: AboutSectio
+             </View>
+             <Text style={styles.aboutValue}>{appVersionText}</Text>
+           </View>
++          {APP_FILING_NUMBER ? (
++            <Pressable
++              style={[settingsStyles.row, settingsStyles.rowBorder]}
++              onPress={handleOpenFiling}
++              accessibilityRole="link"
++              testID="about-app-filing"
++            >
++              <View style={settingsStyles.rowContent}>
++                <Text style={settingsStyles.rowTitle}>App 备案号　{APP_FILING_NUMBER}</Text>
++                <Text style={settingsStyles.rowHint}>工信部备案查询 ↗</Text>
++              </View>
++            </Pressable>
++          ) : null}
+           <WhatsNewRow />
+           <Pressable
+             style={[settingsStyles.row, settingsStyles.rowBorder]}

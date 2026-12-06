@@ -1,6 +1,6 @@
 # HarmonyOS 的文件预览与下载
 
-PDF 在文件面板里直接显示。PDF、Office 和音视频可以用系统的 Preview Kit 预览。下载的文件保存到“文件管理 › 下载 › Paseo”。原生部分在 `platform/harmonyos/entry/src/main/ets/files/HarmonyDownloads.ets`，网页部分在 `web/patches/0.19.1/0016-harmonyos-files.patch`，适用于原版 `0.19.1`。
+PDF 在文件面板里直接显示。PDF、Office 和音视频可以用系统的 Preview Kit 预览。下载的文件保存到“文件管理 › 下载 › Paseo”。原生部分在 `platform/harmonyos/entry/src/main/ets/files/HarmonyDownloads.ets`，网页部分在 `web/patches/0.19.2/0016-harmonyos-files.patch`，适用于原版 `0.19.2`（`0.19.1` 的补丁文件相同）。
 
 ## 系统预览接口
 
@@ -159,6 +159,12 @@ bash scripts/build-hap.sh debug files-pdf signed paseo
 | 系统预览 DOCX、中文名 PDF、WAV    | 打开预览窗口，系统返回回到 Paseo                                                                                        |
 | 下载                              | 长按菜单下载 TXT，按钮下载 40 MB 和中文名 PDF，哈希一致，下载目录里只有这三个文件                                       |
 | HTML 预览、HTML 和 PDF 里的链接   | 页面显示；链接交给系统浏览器                                                                                            |
+
+### 平板模拟器上的 `0.19.2`
+
+2026-12-06，MatePad Pro 13 模拟器（API 26，横屏），`0.19.2` 调试包，隔离的开发 daemon，直连，注入触摸。PNG 在应用内显示，`sample.pdf` 内嵌显示；下载后对话框给出“Files › Download › Paseo”，设备上的文件与原件 SHA-256 一致。其余场景没有重跑。
+
+同日在 MateBook Pro 真机（HAD-W32，API 26，中文，无线 HDC）上用 `0.19.2` 调试包，隔离的开发 daemon，直连，注入真实鼠标事件：PNG 在应用内显示；`sample.pdf` 内嵌显示，滚轮翻动；下载后对话框给出“文件管理 › 下载 › Paseo”，设备上的文件与原件 SHA-256 一致；“预览”打开系统预览窗口，显示 PDF 正文，关闭后回到应用；DOCX 显示“二进制预览不可用”，有预览和下载。其余场景没有重跑。
 
 ## 未覆盖
 
