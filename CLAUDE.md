@@ -186,7 +186,7 @@ The app runs on iOS, Android, web (browser), and web (Electron desktop). Code is
 | Use a native-only API (Haptics, push tokens, camera)           | `if (isNative)`                                                           |
 | Use an Electron bridge (file dialog, titlebar, updates)        | `if (getIsElectron())`                                                    |
 | Switch layout between phone and tablet/desktop                 | `useIsCompactFormFactor()`                                                |
-| Reveal a control on hover, always visible where nothing hovers | `isHovered \|\| useAlwaysShowHoverControls()`                             |
+| Reveal a control on hover, always visible where nothing hovers | `isHovered \|\| useRevealsWithoutHover()`                                 |
 | Gate to iOS or Android specifically                            | `Platform.OS === "ios"` / `Platform.OS === "android"` (rare, keep inline) |
 
 ### Rules
@@ -209,7 +209,7 @@ The app runs on iOS, Android, web (browser), and web (Electron desktop). Code is
   Import as `@/desktop/browser/pane` — Electron desktop gets the `.electron.tsx` file, browser web gets `.web.tsx`, and native gets the native/base implementation.
 - **NEVER use raw DOM APIs without `isWeb` guard.** DOM APIs crash native. Casting a RN ref to `HTMLElement` is a red flag — ensure the block is web-only.
 - **NEVER use `onPointerEnter`/`onPointerLeave`.** They don't fire on native iOS.
-- **Hover needs a mouse.** React Native's `onHoverIn`/`onHoverOut` on `Pressable` does NOT fire on native iOS/iPad, and a touch tablet running the web build (HarmonyOS) has the wide layout with `isNative` false. For hover-to-show UI (kebab menus, action buttons), use `isHovered || useAlwaysShowHoverControls()`; see [docs/hover.md](docs/hover.md).
+- **Hover needs a mouse.** React Native's `onHoverIn`/`onHoverOut` on `Pressable` does NOT fire on native iOS/iPad, and a touch tablet running the web build (HarmonyOS) has the wide layout with `isNative` false. For hover-to-show UI (kebab menus, action buttons), call `useRevealsWithoutHover()` unconditionally and use `isHovered || revealsWithoutHover`; see [docs/hover.md](docs/hover.md).
 - **Don't use Platform.OS as a proxy for layout capabilities.** Use breakpoints for layout decisions, not platform checks.
 - **Import `isWeb`/`isNative` from `@/constants/platform`.** Never write `const isWeb = Platform.OS === "web"` locally.
 

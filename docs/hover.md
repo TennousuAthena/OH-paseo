@@ -111,20 +111,20 @@ rendered while the menu is up. `useOpenKebabMenuVisibility`
 sidebar rows: it owns `open`, hands the menu its controlled props, and ORs `open` into the
 row's own `showKebab`.
 
-## Where nothing hovers
+## Touch fallback
 
-Anything you hide behind hover needs another way in on native, on compact layouts, in a touch browser, and under a finger on a laptop with a touch screen. A touch tablet gets the wide layout, and in a web view `isNative` is false there, so neither flag tells you whether the user can hover.
+Hover doesn't exist on touch screens. Anything you hide behind hover must have a non-hover path on touch screens, on compact layouts, and under a finger on a laptop with a touch screen:
 
 ```tsx
-const alwaysShow = useAlwaysShowHoverControls();
-const showControls = isHovered || alwaysShow;
+const revealsWithoutHover = useRevealsWithoutHover();
+const showControls = isHovered || revealsWithoutHover;
 ```
 
-`useAlwaysShowHoverControls` (`packages/app/src/hooks/use-always-show-hover-controls.ts`) is true on a compact layout, wherever `(hover: hover) and (pointer: fine)` does not match (which includes native), and on a device that does match once a finger has used it, until the mouse moves. Don't test `(hover: none)`: ArkWeb on a touch tablet reports `(hover: hover)`.
+`useRevealsWithoutHover()` (`@/hooks/hover-reveal`) asks the pointer, not the platform: it is true when no mouse-like pointer drives the UI, the layout is compact, or a finger has used a device that also has a mouse, until the mouse moves. Don't use `isNative` for this. A touch-first browser such as iPad Safari is `isWeb` yet cannot hover, and the GPUI desktop client is native yet driven by a mouse, so `isNative` gets both wrong. Don't test `(hover: none)` either: ArkWeb on a touch tablet reports `(hover: hover)`.
 
 A laptop with a touch screen matches the fine-pointer query and reports no coarse pointer, so only pointer events show the finger. `packages/app/src/hooks/touch-input.ts` reads them:
 
-- What changes the layout waits for the tap to land (`useTouchInUse`). A control that appeared on the way down would take the tap.
+- What changes the layout waits for the tap to land (`useTouchInUse`, which `useRevealsWithoutHover()` includes). A control that appeared on the way down would take the tap.
 - What pops up decides per press (`isPressFromTouch`), so a hover card or tooltip stays shut for a finger.
 - A menu a finger opens can appear under the resting mouse, and the browser reports the mouse entering it. React counts a portal as part of the component that rendered it, so check that the event's target is inside your trigger's element.
 
@@ -134,7 +134,7 @@ A control that never leaves needs its own room. Don't let it sit on top of a lab
 
 Layout decisions still use `useIsCompactFormFactor`. Information added only where there is room, such as the sidebar's service summary, keeps its layout condition.
 
-`onPointerEnter` / `onPointerLeave` are DOM events. They do not fire on native, and you do not need to gate them: visibility there comes from the hook. This is why the workspace row's pointer events are not wrapped in `if (isWeb)`.
+`onPointerEnter` / `onPointerLeave` fire on the web and in the GPUI desktop client. They do not fire on iOS or Android. You do not need to gate them: on a touch screen, hover is unreachable and visibility comes from `useRevealsWithoutHover()`. This is why the workspace row's pointer events are not wrapped in `if (isWeb)`.
 
 ## What about `Pressable.onHoverIn` / `onHoverOut`?
 
@@ -148,7 +148,7 @@ Heuristic: if your hover state is going to be `useState`'d and read by anything 
 
 Sometimes the revealed content can't live inside the trigger — a hover card portals into a different layer, a tooltip floats above other content, a popover renders into a `Portal`. There's a real visual gap the user has to cross with the cursor.
 
-For a card whose content the user can point at or press, use `HoverCard` (`packages/app/src/components/ui/hover-card.tsx`). It is built on `useHoverSafeZone` (`packages/app/src/hooks/use-hover-safe-zone.ts`), which computes a rectangular "bridge" across the gap between the trigger and the content, whether the card sits beside, above, or below the trigger. While the pointer is inside trigger, content, or the bridge, the card stays open. A short grace timer absorbs jitter at the edges. `Tooltip` takes no pointer events and closes as soon as the pointer leaves the trigger. If the trigger has no focusable child, give `HoverCardTrigger` `focusable` and an accessible label so keyboard users can open the same content.
+For a card whose content the user can point at or press, use `HoverCard` (`packages/app/src/components/ui/hover-card.tsx`). It is built on `useHoverSafeZone` (`packages/app/src/hooks/use-hover-safe-zone.ts`), which computes a rectangular "bridge" across the gap between the trigger and the content, whether the card sits beside, above, or below the trigger. While the pointer is inside trigger, content, or the bridge, the card stays open. A short grace timer absorbs jitter at the edges. Only one card per overlay layer is open: pointing at another trigger replaces the open card at once, so a sweep down a list never shows two cards or leaves one behind. `Tooltip` takes no pointer events and closes when the pointer leaves the trigger. On web, a tooltip with keyboard focus stays open when the pointer leaves the trigger. It follows the trigger as its container scrolls, hides when the trigger scrolls out of view, and returns if the trigger scrolls back into view. Without keyboard focus, scrolling the trigger's container closes the tooltip. If the trigger has no focusable child, give `HoverCardTrigger` `focusable` and an accessible label so keyboard users can open the same content.
 
 Don't roll your own. The math is annoying, the edge cases (pointer leaves window, drag in progress, content unmounts) are subtle, and we already paid for the hook.
 
@@ -161,7 +161,7 @@ Before opening a PR that touches hover:
 - [ ] The hover trigger's bounding box contains every element the user might mouse into while interacting with the feature.
 - [ ] Hovered state does **not** change the trigger's outer geometry (`width`, `height`, `padding`, `borderWidth`, mount/unmount of siblings that shift it). Internal swaps fit inside a fixed `minHeight` / `minWidth`.
 - [ ] Revealed content inside the trigger uses `opacity` + `pointerEvents`, not conditional rendering, if mounting it would reflow the trigger.
-- [ ] Everything works without hover (`isHovered || useAlwaysShowHoverControls()`), including a wide layout under touch.
+- [ ] Visibility on touch screens, compact layouts and under a finger on a touch laptop works without hover (`isHovered || revealsWithoutHover`, with `useRevealsWithoutHover()` called unconditionally).
 - [ ] A menu opened from the revealed trigger keeps the trigger rendered while it is open, so losing hover can't strand it.
 - [ ] If the revealed content sits in a separate layer (portal, floating panel) and the user can point at it, it is a `HoverCard`.
 - [ ] You opened the dev server, hovered the trigger, and slowly moved the mouse along **every** revealed element — including any visible gaps — without losing hover state.

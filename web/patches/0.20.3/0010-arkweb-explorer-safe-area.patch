@@ -1,0 +1,28 @@
+diff --git a/packages/app/src/screens/workspace/explorer-sidebar/geometry.web.tsx b/packages/app/src/screens/workspace/explorer-sidebar/geometry.web.tsx
+index f2dd9b9..6eb2205 100644
+--- a/packages/app/src/screens/workspace/explorer-sidebar/geometry.web.tsx
++++ b/packages/app/src/screens/workspace/explorer-sidebar/geometry.web.tsx
+@@ -1,5 +1,6 @@
+ import { useCallback, useState } from "react";
+ import { View, StyleSheet } from "react-native";
++import { useSafeAreaInsets } from "react-native-safe-area-context";
+ import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
+ import { ResizeHandle } from "@/components/resize-handle";
+ import {
+@@ -14,6 +15,7 @@ export function useExplorerGeometry({
+   onResize,
+   overlay,
+ }: ExplorerGeometryInput): ExplorerGeometry {
++  const insets = useSafeAreaInsets();
+   const [previewWidth, setPreviewWidth] = useState<number | null>(null);
+   const requestedWidth =
+     previewWidth !== null
+@@ -47,7 +49,7 @@ export function useExplorerGeometry({
+   );
+   return {
+     frameStyle: inlineUnistylesStyle({ width: overlay ? undefined : requestedWidth }),
+-    panelStyle: undefined,
++    panelStyle: overlay ? { paddingTop: insets.top } : undefined,
+     resizeHandle: (
+       <View style={styles.resize}>
+         <ResizeHandle

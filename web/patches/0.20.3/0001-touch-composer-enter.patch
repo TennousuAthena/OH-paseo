@@ -1,0 +1,49 @@
+diff --git a/packages/app/src/composer/input/input.tsx b/packages/app/src/composer/input/input.tsx
+index 9dfd972..09299d2 100644
+--- a/packages/app/src/composer/input/input.tsx
++++ b/packages/app/src/composer/input/input.tsx
+@@ -58,7 +58,7 @@ import Plus from "lucide-react-native/icons/plus";
+ import Square from "lucide-react-native/icons/square";
+ import * as Haptics from "expo-haptics";
+ import { useDictation } from "@/hooks/use-dictation";
+-import { hasFinePointer } from "@/hooks/pointer-capabilities";
++import { hasFinePointer, usePointerCapabilities } from "@/hooks/pointer-capabilities";
+ import { DictationOverlay } from "@/components/dictation-controls";
+ import { RealtimeVoiceOverlay } from "@/components/realtime-voice-overlay";
+ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+@@ -1385,6 +1385,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+     const mode = resolveComposerInputMode(inputMode);
+     const { t } = useTranslation();
+     const isCompact = useIsCompactFormFactor();
++    const { finePointer: hasFineSubmitPointer } = usePointerCapabilities();
+     const { height: windowHeight } = useWindowDimensions();
+     const editingSession = useComposerEditingSession(inputMode, props.editingSession);
+     const isFullscreen = useComposerFullscreen(editingSession);
+@@ -1920,7 +1921,9 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+     );
+ 
+     const shouldHandleKeyPress = supportsConfigurableComposerSendKeys;
+-    const shouldSubmitOnEnter = supportsConfigurableComposerSendKeys && !isCompact;
++    // Wide touch tablets still use a soft keyboard whose Return key inserts a newline.
++    const shouldSubmitOnEnter =
++      supportsConfigurableComposerSendKeys && !isCompact && hasFineSubmitPointer;
+     const composerSubmitBehavior = resolveComposerSubmitBehavior(
+       shouldSubmitOnEnter,
+       sendShortcut,
+@@ -2185,7 +2188,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+           submitLabel={submitLabel}
+           submitButtonTestID={submitButtonTestID}
+           glyph={toolbarGlyph}
+-          sendKeys={resolveSendKeys(sendShortcut)}
++          sendKeys={shouldSubmitOnEnter ? resolveSendKeys(sendShortcut) : null}
+           sendTooltipLabel={sendTooltipLabel}
+         />
+       ),
+@@ -2208,6 +2211,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+         toolbarGlyph,
+         sendShortcut,
+         sendTooltipLabel,
++        shouldSubmitOnEnter,
+       ],
+     );
+     const textSurface = useMemo(

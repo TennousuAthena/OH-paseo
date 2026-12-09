@@ -1,5 +1,7 @@
 # 云智工坊华为应用市场上架
 
+**2026-12-10 起，云智工坊的开发和上架无限期搁置。** 不跟进上游版本，不整改驳回项，不构建和提交，等用户提出再恢复。版本停在 `0.16.2 / 1000012`，[首轮送审](#首轮送审驳回2026-12-01)被驳回后没有再次提交的记录。以下是搁置前的记录。
+
 2026-11-13 在用户重新授权继续后台操作后，已补齐并确认保存应用信息：手机、平板与 PC/2in1 图标、工具分类、AI 主标签、官网及应用内反馈路径。应用介绍、简短描述和中国大陆发布范围此前已保存。继续完成年龄分级、隐私标签、AI 文本生成声明、负责人姓名与审核备注，版本草稿返回“保存成功。”；刷新后各项保留、保存按钮禁用。后台应用信息仍为“未提交”，版本仍为“准备提交”。
 
 2026-11-13 曾在名称沟通歧义下短暂保存为“云创工坊”。2026-11-14 已通过浏览器界面恢复为正式名称 **云智工坊**；刷新后应用侧栏和基础信息均显示新名称，包名及下表各 ID 不变。核验证据：[云智工坊名称](evidence/appgallery-2026-11-14/yunzhi-name-saved.jpg)。更早截图中的名称仅作为历史证据，不代表当前后台值。
@@ -46,22 +48,22 @@
 
 ## 已准备资料与后台状态
 
-| 内容                   | 本地材料                                                                                                                                      | 后台状态                                   |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 应用介绍、简短描述     | [metadata.zh-CN.json](../distribution/huawei/yunzhi/metadata.zh-CN.json)                                                                      | 已确认保存                                 |
-| 发布范围 | 中国大陆 | 2026-11-21 刷新后显示选中 1 个地区，新增地区未勾选 |
-| 手机、平板与 PC 图标   | 共用 [1024px 应用图标](../branding/yunzhi/app-icon.png)                                                                                       | 已确认保存                                 |
-| 分类“工具”、主标签“AI” | 同上架状态记录                                                                                                                                | 已确认保存                                 |
-| 官网、应用内反馈路径   | 本地元数据及“设置 → 关于 → 问题反馈（GitHub Issues）”                                                                                         | 已确认保存                                 |
-| 隐私政策正文           | [privacy-policy.html](../distribution/huawei/yunzhi/privacy-policy.html)                                                                      | 本地完成，在线托管 URL 未填                |
-| 隐私标签               | [源码分析](../distribution/huawei/yunzhi/privacy-labels.suggested.json)、[平台映射](../distribution/huawei/yunzhi/privacy-labels.portal.json) | 已保存并刷新核实，三种场景各 15 项         |
-| 年龄分级               | [问卷记录](../distribution/huawei/yunzhi/age-rating.json)                                                                                     | 中国 8+、巴西 10+、其他区域 7+，非儿童专用 |
-| AI 功能声明            | 文本生成，其他类型未勾选                                                                                                                      | 已保存，标识材料及适用资质待补充           |
-| 审核信息               | 负责人李卓远，备注说明主机架构与自测附件                                                                                              | 手机号与邮箱已填写，手机号验证结果未显示           |
-| 自测文件 | [云智工坊 0.16.2 自测记录](../distribution/huawei/yunzhi/self-test-0.16.2.docx) | 两页，上传保存并刷新核实 |
-| 商店版正式软件包       | [云智工坊 0.16.2 / 1000012](../artifacts/Yunzhi-Workshop-0.16.2-universal-release.app)                                       | 已上传、解析并保存到版本草稿；未提交审核   |
-| 原名称移植版本地候选 | [OH-Paseo 0.16.2](../artifacts/OH-Paseo-0.16.2-universal-release-unsigned.app) | 本地未签名发行包，手机使用独立的已签名调试 HAP |
-| 商店介绍截图 | [手机](../distribution/huawei/yunzhi/screenshots/phone) · [平板](../distribution/huawei/yunzhi/screenshots/tablet) · [PC/2in1](../distribution/huawei/yunzhi/screenshots/pc) | 每类四张均已保存并刷新核验 |
+| 内容                   | 本地材料                                                                                                                                                                     | 后台状态                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| 应用介绍、简短描述     | [metadata.zh-CN.json](../distribution/huawei/yunzhi/metadata.zh-CN.json)                                                                                                     | 已确认保存                                         |
+| 发布范围               | 中国大陆                                                                                                                                                                     | 2026-11-21 刷新后显示选中 1 个地区，新增地区未勾选 |
+| 手机、平板与 PC 图标   | 共用 [1024px 应用图标](../branding/yunzhi/app-icon.png)                                                                                                                      | 已确认保存                                         |
+| 分类“工具”、主标签“AI” | 同上架状态记录                                                                                                                                                               | 已确认保存                                         |
+| 官网、应用内反馈路径   | 本地元数据及“设置 → 关于 → 问题反馈（GitHub Issues）”                                                                                                                        | 已确认保存                                         |
+| 隐私政策正文           | [privacy-policy.html](../distribution/huawei/yunzhi/privacy-policy.html)                                                                                                     | 本地完成，在线托管 URL 未填                        |
+| 隐私标签               | [源码分析](../distribution/huawei/yunzhi/privacy-labels.suggested.json)、[平台映射](../distribution/huawei/yunzhi/privacy-labels.portal.json)                                | 已保存并刷新核实，三种场景各 15 项                 |
+| 年龄分级               | [问卷记录](../distribution/huawei/yunzhi/age-rating.json)                                                                                                                    | 中国 8+、巴西 10+、其他区域 7+，非儿童专用         |
+| AI 功能声明            | 文本生成，其他类型未勾选                                                                                                                                                     | 已保存，标识材料及适用资质待补充                   |
+| 审核信息               | 负责人李卓远，备注说明主机架构与自测附件                                                                                                                                     | 手机号与邮箱已填写，手机号验证结果未显示           |
+| 自测文件               | [云智工坊 0.16.2 自测记录](../distribution/huawei/yunzhi/self-test-0.16.2.docx)                                                                                              | 两页，上传保存并刷新核实                           |
+| 商店版正式软件包       | [云智工坊 0.16.2 / 1000012](../artifacts/Yunzhi-Workshop-0.16.2-universal-release.app)                                                                                       | 已上传、解析并保存到版本草稿；未提交审核           |
+| 原名称移植版本地候选   | [OH-Paseo 0.16.2](../artifacts/OH-Paseo-0.16.2-universal-release-unsigned.app)                                                                                               | 本地未签名发行包，手机使用独立的已签名调试 HAP     |
+| 商店介绍截图           | [手机](../distribution/huawei/yunzhi/screenshots/phone) · [平板](../distribution/huawei/yunzhi/screenshots/tablet) · [PC/2in1](../distribution/huawei/yunzhi/screenshots/pc) | 每类四张均已保存并刷新核验                         |
 
 本次保存返回“保存成功。”；刷新页面后核对名称、三类设备、分类、主标签、官网和反馈路径均保留，逐个设备标签核对已上传图标加载为 1024 × 1024。后台提示“当前信息已修改，需要提交版本信息并审核通过才可以生效”，保存按钮禁用，状态为“未提交”。证据：[手机图标与分类](evidence/appgallery-2026-11-13/application-info-phone-saved.jpg)、[PC 图标](evidence/appgallery-2026-11-13/application-info-pc-saved.jpg)、[官网与反馈路径](evidence/appgallery-2026-11-13/developer-service-info-saved.jpg)。客服手机、邮箱和 QQ 留空，未使用未经核实的联系方式。
 

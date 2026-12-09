@@ -6,10 +6,10 @@
     "artifactName": "OH-Paseo",
     "icon": "platform/harmonyos/AppScope/resources/base/media/paseo_icon.png",
     "pushAction": "moe.kiwi.ohpaseo.PUSH_OPEN",
-    "version": "0.19.2",
-    "versionCode": 1000016,
-    "upstreamCommit": "47f784aaa0b0fdb2fb3572d6c86b2c0727f2dbf9",
-    "snapshot": "verified-paseo-0.19.2"
+    "version": "0.20.3",
+    "versionCode": 1000017,
+    "upstreamCommit": "8fab148489763598fcc7fbf32ec7c0b035861592",
+    "snapshot": "verified-paseo-0.20.3"
   },
   "yunzhi": {
     "displayName": "云智工坊",

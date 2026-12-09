@@ -1,0 +1,1159 @@
+diff --git a/packages/app/src/changelog/internal/changelog-sheet.tsx b/packages/app/src/changelog/internal/changelog-sheet.tsx
+index b9837b6..2eb0f79 100644
+--- a/packages/app/src/changelog/internal/changelog-sheet.tsx
++++ b/packages/app/src/changelog/internal/changelog-sheet.tsx
+@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useState } from "react";
+ import { Text, View } from "react-native";
+ import ExternalLink from "lucide-react-native/icons/external-link";
+ import Gift from "lucide-react-native/icons/gift";
++import { APP_RELEASES_URL } from "@/constants/harmonyos-brand";
+ import { useTranslation } from "react-i18next";
+ import { StyleSheet, withUnistyles } from "react-native-unistyles";
+ 
+@@ -26,7 +27,7 @@ import {
+   type ChangelogSection,
+ } from "./parse-changelog";
+ 
+-const WEBSITE_CHANGELOG_URL = "https://paseo.sh/changelog";
++const WEBSITE_CHANGELOG_URL = APP_RELEASES_URL;
+ 
+ const ThemedGift = withUnistyles(Gift);
+ const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
+diff --git a/packages/app/src/changelog/internal/changelog-source.ts b/packages/app/src/changelog/internal/changelog-source.ts
+index f678f4d..67bb01d 100644
+--- a/packages/app/src/changelog/internal/changelog-source.ts
++++ b/packages/app/src/changelog/internal/changelog-source.ts
+@@ -1,3 +1,4 @@
++import { IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
+ import { useCallback, useEffect, useState } from "react";
+ import { parseChangelog, type ChangelogRelease } from "./parse-changelog";
+ 
+@@ -11,7 +12,29 @@ export type ChangelogState =
+ // Survives close/reopen so the second look paints without a spinner. The raw
+ // text is kept alongside the releases so an unchanged revalidation can be
+ // dropped: handing back an equal-but-new array would re-render every release.
+-let cached: { markdown: string; releases: ChangelogRelease[] } | null = null;
++const STORE_CHANGELOG =
++  process.env.EXPO_PUBLIC_HARMONYOS_EDITION === "paseo"
++    ? ""
++    : `# 云智工坊更新说明
++
++## 0.16.2 (2026-11-20)
++
++- 在新的添加主机面板中选择连接方式或扫描配对二维码。
++- 文件与更改面板避开手机状态栏，系统返回键可关闭最上层弹窗。
++- 设置中的关于页提供应用备案号及工信部查询入口。
++
++## 0.15.4 (2026-11-13)
++
++### 功能
++- 连接自己的 Paseo 主机，管理 AI 开发会话、项目文件和终端。
++- 适配鸿蒙手机、平板和电脑。
++- 独立应用名称与图标，保留 Paseo 开源鸣谢和许可说明。
++`;
++const storeReleases = parseChangelog(STORE_CHANGELOG);
++const initialCache = IS_YUNZHI_EDITION
++  ? { markdown: STORE_CHANGELOG, releases: storeReleases }
++  : null;
++let cached: { markdown: string; releases: ChangelogRelease[] } | null = initialCache;
+ 
+ export interface Changelog {
+   state: ChangelogState;
+@@ -34,7 +57,7 @@ export function useChangelog(enabled: boolean): Changelog {
+   const [attempt, setAttempt] = useState(0);
+ 
+   useEffect(() => {
+-    if (!enabled) return;
++    if (!enabled || IS_YUNZHI_EDITION) return;
+ 
+     const controller = new AbortController();
+     setState(readCache());
+@@ -60,7 +83,7 @@ export function useChangelog(enabled: boolean): Changelog {
+   }, [enabled, attempt]);
+ 
+   const reload = useCallback(() => {
+-    cached = null;
++    cached = initialCache;
+     setAttempt((value) => value + 1);
+   }, []);
+ 
+diff --git a/packages/app/src/components/community-links.tsx b/packages/app/src/components/community-links.tsx
+index b0755e4..9e1a60f 100644
+--- a/packages/app/src/components/community-links.tsx
++++ b/packages/app/src/components/community-links.tsx
+@@ -7,6 +7,7 @@ import { GitHubIcon } from "@/components/icons/github-icon";
+ import { DiscordIcon } from "@/components/icons/discord-icon";
+ import { openExternalUrl } from "@/utils/open-external-url";
+ import { HARMONYOS_REPOSITORY_URL } from "@/constants/harmonyos";
++import { APP_REPOSITORY_LABEL, IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
+ 
+ const renderGitHubIcon = (color: string) => <GitHubIcon color={color} size={14} />;
+ const renderDiscordIcon = (color: string) => <DiscordIcon color={color} size={14} />;
+@@ -28,6 +29,28 @@ export function CommunityLinks() {
+     void openExternalUrl(HARMONYOS_REPOSITORY_URL);
+   }, []);
+ 
++  if (IS_YUNZHI_EDITION) {
++    return (
++      <View style={styles.row}>
++        <Button
++          variant="ghost"
++          leftIcon={renderGitHubIcon}
++          onPress={handleOpenHarmonyOS}
++          testID="community-links-harmonyos"
++        >
++          项目源码
++        </Button>
++        <Button
++          variant="ghost"
++          leftIcon={renderGitHubIcon}
++          onPress={handleOpenGitHub}
++          testID="community-links-upstream"
++        >
++          Paseo 开源项目
++        </Button>
++      </View>
++    );
++  }
+   return (
+     <View style={styles.row}>
+       <Button
+@@ -60,7 +83,7 @@ export function CommunityLinks() {
+         onPress={handleOpenHarmonyOS}
+         testID="community-links-harmonyos"
+       >
+-        Paseo for HarmonyOS
++        {APP_REPOSITORY_LABEL}
+       </Button>
+     </View>
+   );
+diff --git a/packages/app/src/components/harmonyos-brand-credits.tsx b/packages/app/src/components/harmonyos-brand-credits.tsx
+new file mode 100644
+index 0000000..6a35268
+--- /dev/null
++++ b/packages/app/src/components/harmonyos-brand-credits.tsx
+@@ -0,0 +1,64 @@
++import { useCallback } from "react";
++import { Text, View } from "react-native";
++import { PressHighlight } from "@/components/ui/press-highlight";
++import { APP_ISSUES_URL, APP_NAME, APP_PRIVACY_URL } from "@/constants/harmonyos-brand";
++import { PASEO_UPSTREAM_LICENSE } from "@/constants/harmonyos-upstream-license";
++import { HarmonyPrivacyPolicy } from "@/components/harmonyos-privacy-policy";
++import { SettingsCollapsibleRow } from "@/components/settings/collapsible-row";
++import { settingsStyles } from "@/styles/settings";
++import { openExternalUrl } from "@/utils/open-external-url";
++
++export function HarmonyBrandCredits() {
++  const openIssues = useCallback(() => {
++    void openExternalUrl(APP_ISSUES_URL);
++  }, []);
++  const openPrivacy = useCallback(() => {
++    if (APP_PRIVACY_URL) void openExternalUrl(APP_PRIVACY_URL);
++  }, []);
++  return (
++    <>
++      <View style={settingsStyles.row} testID="about-upstream-credits">
++        <View style={settingsStyles.rowContent}>
++          <Text style={settingsStyles.rowTitle}>开源鸣谢</Text>
++          <Text style={settingsStyles.rowHint}>
++            {APP_NAME}基于 Paseo 开源项目独立适配 HarmonyOS。感谢 Mohamed Boudra 及 Paseo
++            贡献者。本应用由独立开发者维护，并非 Paseo 官方产品。
++          </Text>
++          <Text style={settingsStyles.rowHint}>
++            客户端连接你自己的 Paseo 主机；开发任务在所连接的主机上运行。
++          </Text>
++        </View>
++      </View>
++      <SettingsCollapsibleRow
++        label="Paseo 开源许可证"
++        summary="Apache-2.0"
++        testID="about-upstream-license"
++      >
++        <View style={settingsStyles.row}>
++          <Text selectable style={settingsStyles.rowHint}>
++            {PASEO_UPSTREAM_LICENSE}
++          </Text>
++        </View>
++      </SettingsCollapsibleRow>
++      <PressHighlight
++        style={settingsStyles.row}
++        onPress={openIssues}
++        accessibilityRole="link"
++        testID="about-report-issue"
++      >
++        <Text style={settingsStyles.rowTitle}>问题反馈（GitHub Issues）</Text>
++      </PressHighlight>
++      <HarmonyPrivacyPolicy />
++      {APP_PRIVACY_URL ? (
++        <PressHighlight
++          style={settingsStyles.row}
++          onPress={openPrivacy}
++          accessibilityRole="link"
++          testID="about-privacy-online"
++        >
++          <Text style={settingsStyles.rowTitle}>查看隐私政策在线版本</Text>
++        </PressHighlight>
++      ) : null}
++    </>
++  );
++}
+diff --git a/packages/app/src/components/harmonyos-privacy-policy.tsx b/packages/app/src/components/harmonyos-privacy-policy.tsx
+new file mode 100644
+index 0000000..767f661
+--- /dev/null
++++ b/packages/app/src/components/harmonyos-privacy-policy.tsx
+@@ -0,0 +1,24 @@
++import { APP_NAME } from "@/constants/harmonyos-brand";
++import { View } from "react-native";
++import { MarkdownRenderer } from "@/components/markdown/renderer";
++import { SettingsCollapsibleRow } from "@/components/settings/collapsible-row";
++import {
++  HARMONYOS_PRIVACY_POLICY,
++  HARMONYOS_PRIVACY_VERSION,
++} from "@/constants/harmonyos-privacy-policy";
++import { settingsStyles } from "@/styles/settings";
++
++export function HarmonyPrivacyPolicy({ testID = "about-privacy-policy" }: { testID?: string }) {
++  return (
++    <SettingsCollapsibleRow
++      label={`${APP_NAME}隐私政策`}
++      summary={HARMONYOS_PRIVACY_VERSION}
++      testID={testID}
++    >
++      <View style={settingsStyles.rowContent}>
++        {/* "https" opens links in the browser; "host" links need a chat's file link context. */}
++        <MarkdownRenderer text={HARMONYOS_PRIVACY_POLICY} compact selectable destinations="https" />
++      </View>
++    </SettingsCollapsibleRow>
++  );
++}
+diff --git a/packages/app/src/components/icons/paseo-logo.tsx b/packages/app/src/components/icons/paseo-logo.tsx
+index 72bdc19..0594d3c 100644
+--- a/packages/app/src/components/icons/paseo-logo.tsx
++++ b/packages/app/src/components/icons/paseo-logo.tsx
+@@ -1,4 +1,7 @@
++import { useMemo } from "react";
++import { Image } from "react-native";
+ import Svg, { Path } from "react-native-svg";
++import { APP_NAME, IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
+ import { useUnistyles } from "react-native-unistyles";
+ 
+ interface PaseoLogoProps {
+@@ -9,6 +12,20 @@ interface PaseoLogoProps {
+ export function PaseoLogo({ size = 64, color }: PaseoLogoProps) {
+   const { theme } = useUnistyles();
+   const fill = color ?? theme.colors.foreground;
++  const iconStyle = useMemo(
++    () => ({ width: size, height: size, borderRadius: size * 0.2 }),
++    [size],
++  );
++  if (IS_YUNZHI_EDITION) {
++    return (
++      <Image
++        source={require("../../../assets/images/harmonyos-yunzhi-icon.png")}
++        style={iconStyle}
++        resizeMode="contain"
++        accessibilityLabel={APP_NAME}
++      />
++    );
++  }
+ 
+   return (
+     <Svg width={size} height={size} viewBox="0 0 700 700" fill="none">
+diff --git a/packages/app/src/components/sidebar/sidebar-help-menu.tsx b/packages/app/src/components/sidebar/sidebar-help-menu.tsx
+index f926a73..2d5a334 100644
+--- a/packages/app/src/components/sidebar/sidebar-help-menu.tsx
++++ b/packages/app/src/components/sidebar/sidebar-help-menu.tsx
+@@ -28,9 +28,10 @@ import { formatVersionWithPrefix } from "@/desktop/updates/desktop-updates";
+ import { resolveAppVersion } from "@/utils/app-version";
+ import { openChangelog } from "@/changelog";
+ import { openExternalUrl } from "@/utils/open-external-url";
++import { APP_ISSUES_URL, IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
+ 
+ const DISCORD_URL = "https://discord.gg/jz8T2uahpH";
+-const GITHUB_ISSUE_URL = "https://github.com/getpaseo/paseo/issues/new";
++const GITHUB_ISSUE_URL = APP_ISSUES_URL;
+ const ThemedActivity = withUnistyles(Activity);
+ const ThemedGift = withUnistyles(Gift);
+ const ThemedKeyboard = withUnistyles(Keyboard);
+@@ -145,13 +146,15 @@ export function SidebarHelpMenuItems() {
+       </DropdownMenuItem>
+       <DropdownMenuSeparator />
+       <DropdownMenuLabel>{t("sidebar.help.reportIssue")}</DropdownMenuLabel>
+-      <DropdownMenuItem
+-        testID="sidebar-help-discord"
+-        leading={discordLeadingIcon}
+-        onSelect={openDiscord}
+-      >
+-        {t("sidebar.help.discord")}
+-      </DropdownMenuItem>
++      {!IS_YUNZHI_EDITION ? (
++        <DropdownMenuItem
++          testID="sidebar-help-discord"
++          leading={discordLeadingIcon}
++          onSelect={openDiscord}
++        >
++          {t("sidebar.help.discord")}
++        </DropdownMenuItem>
++      ) : null}
+       <DropdownMenuItem
+         testID="sidebar-help-github"
+         leading={githubLeadingIcon}
+diff --git a/packages/app/src/components/welcome-screen.tsx b/packages/app/src/components/welcome-screen.tsx
+index 2b1f1f4..ed1ee2c 100644
+--- a/packages/app/src/components/welcome-screen.tsx
++++ b/packages/app/src/components/welcome-screen.tsx
+@@ -19,6 +19,7 @@ import { buildOpenProjectRoute } from "@/utils/host-routes";
+ import { PaseoLogo } from "@/components/icons/paseo-logo";
+ import { openExternalUrl } from "@/utils/open-external-url";
+ import { isFdroidBuild } from "@/constants/build-profile";
++import { APP_WEBSITE_URL, APP_WEBSITE_LABEL } from "@/constants/harmonyos-brand";
+ import { isWeb, isNative, hasHarmonyScanner } from "@/constants/platform";
+ import { isElectronRuntime } from "@/desktop/host";
+ 
+@@ -177,7 +178,7 @@ export function WelcomeScreen() {
+   }, [router]);
+ 
+   const handleOpenPaseoSite = useCallback(() => {
+-    void openExternalUrl("https://paseo.sh");
++    void openExternalUrl(APP_WEBSITE_URL);
+   }, []);
+ 
+   const handleOpenSettings = useCallback(() => {
+@@ -267,7 +268,7 @@ export function WelcomeScreen() {
+             <Text style={styles.subtitle}>{t("onboarding.subtitle")}</Text>
+             {isNative ? (
+               <Pressable style={styles.setupLink} onPress={handleOpenPaseoSite}>
+-                <Text style={styles.setupLinkText}>paseo.sh</Text>
++                <Text style={styles.setupLinkText}>{APP_WEBSITE_LABEL}</Text>
+                 <ExternalLink size={14} color={theme.colors.accent} />
+               </Pressable>
+             ) : null}
+diff --git a/packages/app/src/constants/harmonyos-brand.ts b/packages/app/src/constants/harmonyos-brand.ts
+new file mode 100644
+index 0000000..c34f69e
+--- /dev/null
++++ b/packages/app/src/constants/harmonyos-brand.ts
+@@ -0,0 +1,25 @@
++import { HARMONYOS_REPOSITORY_URL } from "./harmonyos";
++
++export const HARMONYOS_EDITION =
++  process.env.EXPO_PUBLIC_HARMONYOS_EDITION === "yunzhi" ? "yunzhi" : "paseo";
++export const IS_YUNZHI_EDITION = HARMONYOS_EDITION === "yunzhi";
++export const APP_NAME = IS_YUNZHI_EDITION ? "云智工坊" : "Paseo";
++export const APP_REPOSITORY_LABEL = IS_YUNZHI_EDITION ? APP_NAME : "Paseo for HarmonyOS";
++export const APP_WEBSITE_URL = IS_YUNZHI_EDITION ? HARMONYOS_REPOSITORY_URL : "https://paseo.sh";
++export const APP_WEBSITE_LABEL = IS_YUNZHI_EDITION ? "使用说明" : "paseo.sh";
++export const APP_ISSUES_URL = IS_YUNZHI_EDITION
++  ? `${HARMONYOS_REPOSITORY_URL}/issues/new`
++  : "https://github.com/getpaseo/paseo/issues/new";
++export const APP_DOCS_URL = IS_YUNZHI_EDITION
++  ? `${HARMONYOS_REPOSITORY_URL}/blob/release/README.harmonyos.md`
++  : "https://paseo.sh/docs";
++export const APP_RELEASES_URL = IS_YUNZHI_EDITION
++  ? `${HARMONYOS_REPOSITORY_URL}/releases`
++  : "https://paseo.sh/changelog";
++export const APP_PRIVACY_URL = process.env.EXPO_PUBLIC_HARMONYOS_PRIVACY_URL ?? "";
++
++// Apply only to product copy. Host commands, wire identifiers, upstream license
++// text and descriptions of the separately installed Paseo daemon keep their names.
++export function brandApplicationText(text: string): string {
++  return IS_YUNZHI_EDITION ? text.replaceAll("Paseo", APP_NAME) : text;
++}
+diff --git a/packages/app/src/constants/harmonyos-privacy-policy.ts b/packages/app/src/constants/harmonyos-privacy-policy.ts
+new file mode 100644
+index 0000000..528118e
+--- /dev/null
++++ b/packages/app/src/constants/harmonyos-privacy-policy.ts
+@@ -0,0 +1,8 @@
++// Generated from distribution/huawei/yunzhi/privacy-policy.html. Keep the offline copy in sync when that document changes.
++export const HARMONYOS_PRIVACY_VERSION = "2026-11-13";
++export const HARMONYOS_PRIVACY_REVISION =
++  "f67c5baf425cc76acc4356e95a7fca395d9f80bbd30ba84927fedd6af2c5682b";
++const STORE_PRIVACY_POLICY =
++  "# 云智工坊隐私政策\n\n更新日期：2026年11月13日\n生效日期：2026年11月13日\n\n云智工坊由李卓远提供和维护。本政策说明您使用云智工坊鸿蒙应用时，信息如何被处理、保存和传输，以及您可以如何管理这些信息。\n\n云智工坊是连接您自行配置的开发主机的远程客户端。开发任务、项目文件和终端运行在您选择的主机上；AI 编程工具及模型服务由该主机的配置决定。本应用不要求您注册独立的云智工坊账号，也不提供集中托管您代码和对话的自营云端开发环境。\n\n本应用基于开源项目 Paseo 适配，由独立开发者维护，并非 Paseo 官方发布的产品。Paseo、华为、模型服务商和您自行选择的其他服务具有各自的数据处理边界。本政策不代表这些第三方的隐私政策。\n\n## 一、连接开发主机时处理的信息\n\n当您添加、配对或连接主机时，应用处理您提供的主机地址、端口、名称、连接方式、配对链接或二维码中的连接信息、主机公钥，以及您在需要时填写的主机访问密码。应用还会生成随机客户端标识，用于识别连接与维持会话。这些标识不用于广告画像。\n\n连接配置和配对信息保存在当前应用的本地存储中，以便再次连接。认证所需的信息发送给您选择的主机；使用中继时，连接信息按对应协议用于建立加密连接。请仅添加您拥有使用权限的主机，不要向他人公开密码、配对二维码或配对链接。\n\n在应用已获准运行且存在已保存的主机时，应用可能自动尝试重新连接该主机，以恢复工作状态。您可以移除主机或断开网络来停止对应连接。\n\n## 二、开发任务、对话和文件\n\n为完成您主动发起的操作，应用与所连接的主机交换提示词、助手回复、任务和工作区状态、文件路径及内容、代码变更、终端输入输出，以及您选择发送的图片或其他受支持附件。应用会读取和缓存显示这些内容所必需的数据，并在本机保存草稿、部分会话目录、布局和偏好设置。\n\n当您提交 AI 任务时，主机上的代理可能按照您选择的模型、工具和权限，将提示词、代码、文件或其他上下文发送给相应服务提供方。云智工坊不决定这些服务的训练使用规则、保存期限或处理地区。请查看您实际使用的服务条款和隐私政策，并在发送前确认内容适合提供给该服务。\n\n您可以主动选择附件、粘贴文字或图片，以及复制回复或代码。应用仅为相应操作处理选定内容和必要的剪贴板数据，不以后台扫描整个相册、文件系统或剪贴板的方式建立用户资料。保存在应用中的附件副本可能位于本地缓存或草稿存储中。\n\n## 三、可选的中继连接\n\n您可以使用直接连接，或使用主机配对信息指定的中继服务。上游默认中继地址为 relay.paseo.sh，也可能由您或主机管理员改为其他服务。使用中继时，客户端与主机之间的业务消息使用 Paseo 的端到端加密协议；中继仍可能接触建立连接所需的 IP 地址、连接时间、消息大小及会话标识等网络元数据。\n\n中继由其实际运营者提供，不是云智工坊开发者集中接收代码和对话的服务器。中继的部署地区和日志保留取决于实际提供方；请在选择连接方式时确认。您可以改用自己管理的直连网络或中继。有关上游中继的技术边界，请参阅[Paseo 安全说明](https://paseo.sh/docs/security)。\n\n直接连接的加密方式取决于所配置的主机和网络。应用允许用户配置局域网明文连接，因此不能将所有直连都视为 TLS 加密连接。请在受信任网络中使用相应配置。\n\n## 四、扫码与华为系统能力\n\n当您主动选择扫码配对时，应用调用华为 HarmonyOS Scan Kit 的系统扫码界面。您可以使用相机，或主动选择图库中的二维码图片。应用接收识别出的配对文本，用于添加主机，不将扫码原始图像上传至云智工坊开发者的服务器。\n\n根据华为 HarmonyOS Scan Kit 的个人数据处理说明，扫码能力会在设备端处理用户主动提交的图片，并可能使用加速度与光照传感器来调整扫码方向和补光；这些扫码接口不涉及相关数据的存储。这里使用的是 HarmonyOS 系统能力，并非 Android 版统一扫码 SDK。详情请参阅[华为 Scan Kit 个人数据处理说明](https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/scan-personal-data)。\n\n应用还使用系统 ArkWeb 显示随安装包提供的界面，使用系统本地存储保存设置、草稿和缓存，并根据设备类型、系统能力与界面尺寸进行适配。网络访问和网络状态能力用于连接您选择的主机及提供相应联网功能。本应用当前没有为读取通讯录、精确位置、通话记录、短信或麦克风声明相应原生权限。系统界面中授权或选取的数据，以您当时使用的具体功能和系统提示为准。\n\n## 五、可选的消息推送\n\n推送功能需要设备、签名、华为服务和主机插件均已正确配置。只有在您同意隐私政策并主动开启相应通知功能后，应用才申请通知权限及获取推送令牌。您可以拒绝或关闭通知，不影响使用主机连接、会话和文件等其他功能。\n\n应用为当前安装生成随机安装标识。为启用所选主机的通知，应用向该已配对主机上的推送插件发送安装标识、推送令牌、主机标识和应用前后台状态；前后台状态用于减少重复提醒。插件将这些绑定信息保存在该主机的私有配置目录中。\n\n需要发送任务完成、待确认操作或您主动触发的测试通知时，主机插件直接向华为 Push Kit 提交推送令牌、通用通知文案、事件标识及用于打开会话的主机和会话标识。通知载荷不包含任务标题、文件路径、提示词、代码或助手回答。华为服务账号私钥只由主机端使用，不放入本应用或发给客户端。\n\n根据华为 HarmonyOS Push Kit 的个人数据处理说明，该服务处理 Push Token、应用基本信息、用于申请令牌的应用匿名标识符 AAID，以及应用消息。华为公布的服务器存留上限为：Push Token 最多15天、应用基本信息最多6个月、应用消息最多15天；AAID 不存储。这些期限属于华为服务的数据处理说明，不等同于本应用或您主机上的保存期限。详情请参阅[华为 Push Kit 个人数据处理说明](https://developer.huawei.com/consumer/cn/doc/harmonyOS-Guides/push-personal-data)。\n\n主机端设备绑定的有效期为48小时，应用启用通知并连接时会续期。关闭对应主机的通知会请求注销；主机离线时，注销需要等到再次连接，未续期的绑定会在有效期届满后失效，不再用于发送通知。失效记录会在主机插件后续保存设备存储时清理。系统已接收或显示的通知、华为已处理的数据及其保存期限由相应系统和服务管理。\n\n云智工坊与保留 Paseo 名称的移植版本使用不同的应用身份，推送绑定、标题和点击入口分别处理。华为系统服务的通用隐私信息还可参阅[华为消费者业务隐私声明](https://consumer.huawei.com/cn/privacy/privacy-policy/)；具体能力以对应专门说明为准。\n\n## 六、诊断、更新信息与反馈\n\n应用可能在本机产生运行错误和连接诊断信息。您主动复制诊断报告时，报告可能包含应用版本、平台、主机名称和标识、连接状态、错误及服务能力等信息；报告会尝试遮蔽已知凭据。脱敏不能替代您的检查，请在向任何人发送报告前移除个人信息、私密地址、密钥和业务内容。\n\n本应用当前未集成用于广告投放或跨应用跟踪的分析 SDK，不会自动把会话内容或诊断报告上传到开发者的分析服务器。您主动打开更新日志时，应用可能从 GitHub 获取公开更新信息；打开帮助、开源项目或问题反馈链接时，会访问相应网站。网站可按照其政策处理访问 IP、浏览器信息和您主动提交的内容。\n\n问题反馈通过 GitHub Issues 提供。您提交的 Issue、账号公开资料及附件可能公开展示，并由 GitHub 按其政策处理。请参阅[GitHub 一般隐私声明](https://docs.github.com/zh/site-policy/privacy-policies/github-general-privacy-statement)。使用核心开发功能不要求您提交反馈或注册 GitHub 账号。\n\n## 七、信息保存地点和期限\n\n本机配置、草稿、设置和缓存保存在当前应用的本地数据区域中，在相关功能仍需要时保留，直至您删除相应内容、清理应用数据，或由缓存管理机制移除。应用通过本地存储和 IndexedDB 等技术维持功能状态，不以这些存储技术进行广告追踪。\n\n项目、会话、终端记录和模型调用结果可能保存在您选择的主机及服务提供方。其实际保存地点和期限由主机管理员和相应提供方决定。云智工坊开发者没有因提供客户端而获得您主机的管理权限，不能代替您承诺这些系统的数据删除时间。\n\n您选择位于境外的主机、中继、模型服务或访问 GitHub 等网站时，相应数据可能在境外传输或处理。请在使用前确认提供方、处理地区及必要授权。本应用不将所有用户数据统一存放在开发者运营的某一个云端数据中心。\n\n## 八、您的选择与数据管理\n\n- 查看和更正：您可以在应用中查看或修改主机连接配置、设置和草稿；远端项目和会话信息按主机提供的能力管理。\n- 停止连接：移除主机可以移除应用保存的对应主机配置并停止该连接。移除连接不等于删除该主机上的项目、文件和会话。\n- 关闭通知：在应用的通知设置中关闭相应主机的推送，并可在系统设置中撤销通知权限。离线注销与绑定失效规则见第五节。\n- 清理本机数据：您可以删除草稿和附件，并通过系统提供的清除应用数据或卸载功能清理本应用的数据区域。系统备份和恢复是否保留副本取决于您的系统设置。\n- 管理远端数据：删除主机或模型服务上的内容、日志、凭据及备份，需要在相应主机或服务中操作。清理本应用不会自动删除这些远端数据。\n- 撤回选择：您可以不使用扫码、推送、附件或反馈功能，撤销相应系统权限，并停止使用依赖该信息的功能。对于本应用开发者实际持有的反馈信息，您可以通过下述联系入口提出查阅、复制、更正或删除请求。\n\n我们会在适用法律要求的范围内处理隐私请求。为保护信息安全，可能需要核实请求与有关信息的关联；不会要求您通过公开渠道提交密码、配对凭据或完整私密项目。请求涉及第三方独立处理的数据时，您还需要使用该第三方提供的权利行使渠道。\n\n## 九、信息安全\n\n我们通过应用数据隔离、受限的原生接口、按功能请求授权和推送内容最小化等措施减少不必要的信息暴露。网络和计算机系统无法保证绝对安全。请保护设备解锁凭据和主机访问权限，及时更新应用及主机软件，并避免将未经授权的个人信息、密钥或商业秘密发送给代理和外部服务。\n\n我们不出售您的个人信息，也不将您通过本应用处理的代码、对话和文件用于开发者自己的广告画像或模型训练。您选择的主机、代理、模型或其他第三方如何使用数据，仍需按其独立配置和政策判断。\n\n## 十、未成年人\n\n云智工坊面向开发工作场景。未成年人应在监护人的指导下使用；不满14周岁的用户在提供个人信息或使用涉及个人信息处理的功能前，应由监护人阅读本政策并作出必要同意。请勿通过公开问题反馈渠道提交儿童的身份、联系方式或其他敏感信息。\n\n## 十一、政策更新\n\n本政策可能随应用功能和数据处理方式变化而更新。您可以在应用的设置、关于页面查看当前政策。涉及处理目的、信息范围或共享方式等重要变化时，我们会通过应用中的适当方式提示；依法需要重新取得同意的，将在取得相应同意后进行相关处理。\n\n## 十二、联系我们\n\n开发者：李卓远。公开支持与隐私咨询入口：[云智工坊项目 Issues](https://github.com/TennousuAthena/OH-paseo/issues)，也可通过应用的“设置 → 关于 → 问题反馈”进入。\n\n**该入口是公开渠道。请不要提交服务账号私钥、API 密钥、密码、完整配对二维码或链接、私密代码、身份证件及其他敏感个人信息。**如您的请求需要进一步私密沟通，可以先提交不含敏感内容的联系请求，说明需要处理的事项；在获得合适的联系途径前，请勿上传敏感材料。\n";
++export const HARMONYOS_PRIVACY_POLICY =
++  process.env.EXPO_PUBLIC_HARMONYOS_EDITION === "paseo" ? "" : STORE_PRIVACY_POLICY;
+diff --git a/packages/app/src/constants/harmonyos-upstream-license.ts b/packages/app/src/constants/harmonyos-upstream-license.ts
+new file mode 100644
+index 0000000..51ae791
+--- /dev/null
++++ b/packages/app/src/constants/harmonyos-upstream-license.ts
+@@ -0,0 +1,3 @@
++// Upstream license retained verbatim for offline reading.
++export const PASEO_UPSTREAM_LICENSE =
++  'Copyright (c) 2025-present Mohamed Boudra\n\nPortions of this software are licensed as follows:\n\n* Third-party components incorporated into Paseo remain licensed under\n  the licenses provided by their respective copyright holders.\n* Except for those third-party components, Paseo is licensed under the\n  Apache License, Version 2.0, reproduced below.\n\n\n                                 Apache License\n                           Version 2.0, January 2004\n                        http://www.apache.org/licenses/\n\n   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n   1. Definitions.\n\n      "License" shall mean the terms and conditions for use, reproduction,\n      and distribution as defined by Sections 1 through 9 of this document.\n\n      "Licensor" shall mean the copyright owner or entity authorized by\n      the copyright owner that is granting the License.\n\n      "Legal Entity" shall mean the union of the acting entity and all\n      other entities that control, are controlled by, or are under common\n      control with that entity. For the purposes of this definition,\n      "control" means (i) the power, direct or indirect, to cause the\n      direction or management of such entity, whether by contract or\n      otherwise, or (ii) ownership of fifty percent (50%) or more of the\n      outstanding shares, or (iii) beneficial ownership of such entity.\n\n      "You" (or "Your") shall mean an individual or Legal Entity\n      exercising permissions granted by this License.\n\n      "Source" form shall mean the preferred form for making modifications,\n      including but not limited to software source code, documentation\n      source, and configuration files.\n\n      "Object" form shall mean any form resulting from mechanical\n      transformation or translation of a Source form, including but\n      not limited to compiled object code, generated documentation,\n      and conversions to other media types.\n\n      "Work" shall mean the work of authorship, whether in Source or\n      Object form, made available under the License, as indicated by a\n      copyright notice that is included in or attached to the work\n      (an example is provided in the Appendix below).\n\n      "Derivative Works" shall mean any work, whether in Source or Object\n      form, that is based on (or derived from) the Work and for which the\n      editorial revisions, annotations, elaborations, or other modifications\n      represent, as a whole, an original work of authorship. For the purposes\n      of this License, Derivative Works shall not include works that remain\n      separable from, or merely link (or bind by name) to the interfaces of,\n      the Work and Derivative Works thereof.\n\n      "Contribution" shall mean any work of authorship, including\n      the original version of the Work and any modifications or additions\n      to that Work or Derivative Works thereof, that is intentionally\n      submitted to Licensor for inclusion in the Work by the copyright owner\n      or by an individual or Legal Entity authorized to submit on behalf of\n      the copyright owner. For the purposes of this definition, "submitted"\n      means any form of electronic, verbal, or written communication sent\n      to the Licensor or its representatives, including but not limited to\n      communication on electronic mailing lists, source code control systems,\n      and issue tracking systems that are managed by, or on behalf of, the\n      Licensor for the purpose of discussing and improving the Work, but\n      excluding communication that is conspicuously marked or otherwise\n      designated in writing by the copyright owner as "Not a Contribution."\n\n      "Contributor" shall mean Licensor and any individual or Legal Entity\n      on behalf of whom a Contribution has been received by Licensor and\n      subsequently incorporated within the Work.\n\n   2. Grant of Copyright License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      copyright license to reproduce, prepare Derivative Works of,\n      publicly display, publicly perform, sublicense, and distribute the\n      Work and such Derivative Works in Source or Object form.\n\n   3. Grant of Patent License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      (except as stated in this section) patent license to make, have made,\n      use, offer to sell, sell, import, and otherwise transfer the Work,\n      where such license applies only to those patent claims licensable\n      by such Contributor that are necessarily infringed by their\n      Contribution(s) alone or by combination of their Contribution(s)\n      with the Work to which such Contribution(s) was submitted. If You\n      institute patent litigation against any entity (including a\n      cross-claim or counterclaim in a lawsuit) alleging that the Work\n      or a Contribution incorporated within the Work constitutes direct\n      or contributory patent infringement, then any patent licenses\n      granted to You under this License for that Work shall terminate\n      as of the date such litigation is filed.\n\n   4. Redistribution. You may reproduce and distribute copies of the\n      Work or Derivative Works thereof in any medium, with or without\n      modifications, and in Source or Object form, provided that You\n      meet the following conditions:\n\n      (a) You must give any other recipients of the Work or\n          Derivative Works a copy of this License; and\n\n      (b) You must cause any modified files to carry prominent notices\n          stating that You changed the files; and\n\n      (c) You must retain, in the Source form of any Derivative Works\n          that You distribute, all copyright, patent, trademark, and\n          attribution notices from the Source form of the Work,\n          excluding those notices that do not pertain to any part of\n          the Derivative Works; and\n\n      (d) If the Work includes a "NOTICE" text file as part of its\n          distribution, then any Derivative Works that You distribute must\n          include a readable copy of the attribution notices contained\n          within such NOTICE file, excluding those notices that do not\n          pertain to any part of the Derivative Works, in at least one\n          of the following places: within a NOTICE text file distributed\n          as part of the Derivative Works; within the Source form or\n          documentation, if provided along with the Derivative Works; or,\n          within a display generated by the Derivative Works, if and\n          wherever such third-party notices normally appear. The contents\n          of the NOTICE file are for informational purposes only and\n          do not modify the License. You may add Your own attribution\n          notices within Derivative Works that You distribute, alongside\n          or as an addendum to the NOTICE text from the Work, provided\n          that such additional attribution notices cannot be construed\n          as modifying the License.\n\n      You may add Your own copyright statement to Your modifications and\n      may provide additional or different license terms and conditions\n      for use, reproduction, or distribution of Your modifications, or\n      for any such Derivative Works as a whole, provided Your use,\n      reproduction, and distribution of the Work otherwise complies with\n      the conditions stated in this License.\n\n   5. Submission of Contributions. Unless You explicitly state otherwise,\n      any Contribution intentionally submitted for inclusion in the Work\n      by You to the Licensor shall be under the terms and conditions of\n      this License, without any additional terms or conditions.\n      Notwithstanding the above, nothing herein shall supersede or modify\n      the terms of any separate license agreement you may have executed\n      with Licensor regarding such Contributions.\n\n   6. Trademarks. This License does not grant permission to use the trade\n      names, trademarks, service marks, or product names of the Licensor,\n      except as required for reasonable and customary use in describing the\n      origin of the Work and reproducing the content of the NOTICE file.\n\n   7. Disclaimer of Warranty. Unless required by applicable law or\n      agreed to in writing, Licensor provides the Work (and each\n      Contributor provides its Contributions) on an "AS IS" BASIS,\n      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n      implied, including, without limitation, any warranties or conditions\n      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n      PARTICULAR PURPOSE. You are solely responsible for determining the\n      appropriateness of using or redistributing the Work and assume any\n      risks associated with Your exercise of permissions under this License.\n\n   8. Limitation of Liability. In no event and under no legal theory,\n      whether in tort (including negligence), contract, or otherwise,\n      unless required by applicable law (such as deliberate and grossly\n      negligent acts) or agreed to in writing, shall any Contributor be\n      liable to You for damages, including any direct, indirect, special,\n      incidental, or consequential damages of any character arising as a\n      result of this License or out of the use or inability to use the\n      Work (including but not limited to damages for loss of goodwill,\n      work stoppage, computer failure or malfunction, or any and all\n      other commercial damages or losses), even if such Contributor\n      has been advised of the possibility of such damages.\n\n   9. Accepting Warranty or Additional Liability. While redistributing\n      the Work or Derivative Works thereof, You may choose to offer,\n      and charge a fee for, acceptance of support, warranty, indemnity,\n      or other liability obligations and/or rights consistent with this\n      License. However, in accepting such obligations, You may act only\n      on Your own behalf and on Your sole responsibility, not on behalf\n      of any other Contributor, and only if You agree to indemnify,\n      defend, and hold each Contributor harmless for any liability\n      incurred by, or claims asserted against, such Contributor by reason\n      of your accepting any such warranty or additional liability.\n\n   END OF TERMS AND CONDITIONS\n\n   APPENDIX: How to apply the Apache License to your work.\n\n      To apply the Apache License to your work, attach the following\n      boilerplate notice, with the fields enclosed by brackets "[]"\n      replaced with your own identifying information. (Don\'t include\n      the brackets!)  The text should be enclosed in the appropriate\n      comment syntax for the file format. We also recommend that a\n      file or class name and description of purpose be included on the\n      same "printed page" as the copyright notice for easier\n      identification within third-party archives.\n\n   Copyright [yyyy] [name of copyright owner]\n\n   Licensed under the Apache License, Version 2.0 (the "License");\n   you may not use this file except in compliance with the License.\n   You may obtain a copy of the License at\n\n       http://www.apache.org/licenses/LICENSE-2.0\n\n   Unless required by applicable law or agreed to in writing, software\n   distributed under the License is distributed on an "AS IS" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n   See the License for the specific language governing permissions and\n   limitations under the License.\n';
+diff --git a/packages/app/src/diagnostics/app-diagnostic-report.ts b/packages/app/src/diagnostics/app-diagnostic-report.ts
+index 3ba48fc..78cf60b 100644
+--- a/packages/app/src/diagnostics/app-diagnostic-report.ts
++++ b/packages/app/src/diagnostics/app-diagnostic-report.ts
+@@ -2,6 +2,8 @@ import type { ServerInfoStatusPayload } from "@getpaseo/protocol/messages";
+ import type { HostRuntimeSnapshot } from "@/runtime/host-runtime";
+ import type { HostConnection, HostProfile } from "@/types/host-connection";
+ 
++import { APP_NAME } from "@/constants/harmonyos-brand";
++
+ interface DiagnosticEntry {
+   label: string;
+   value: string;
+@@ -22,7 +24,7 @@ export function formatAppDiagnosticHeader(input: {
+   isDesktopApp: boolean;
+   hostCount: number;
+ }): string {
+-  return formatDiagnosticSection("Paseo app diagnostics", [
++  return formatDiagnosticSection(`${APP_NAME} app diagnostics`, [
+     { label: "Collected at", value: new Date().toISOString() },
+     { label: "App version", value: input.appVersion ?? "unknown" },
+     { label: "Platform", value: input.platform },
+diff --git a/packages/app/src/hooks/use-favicon-status.ts b/packages/app/src/hooks/use-favicon-status.ts
+index f6e8ac6..c5d3d98 100644
+--- a/packages/app/src/hooks/use-favicon-status.ts
++++ b/packages/app/src/hooks/use-favicon-status.ts
+@@ -5,6 +5,7 @@ import { getDesktopHost } from "@/desktop/host";
+ import { createMacDockBadgeCountSelector } from "@/utils/desktop-badge-state";
+ import { createFaviconStatusSelector, type FaviconStatus } from "@/utils/favicon-status";
+ import { isNative } from "@/constants/platform";
++import { IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
+ import { useSessionStore } from "@/stores/session-store";
+ import { useSidebarViewStore } from "@/stores/sidebar-view-store";
+ import { useHosts } from "@/runtime/host-runtime";
+@@ -24,13 +25,17 @@ const FAVICON_IMAGES: Record<ColorScheme, Record<FaviconStatus, { uri: string }
+     attention: require("../../assets/images/favicon-light-attention.png"),
+   },
+ };
++const YUNZHI_FAVICON_IMAGE:
++  | { uri: string }
++  | number = require("../../assets/images/harmonyos-yunzhi-icon.png");
+ /* eslint-enable @typescript-eslint/no-require-imports */
+ 
+ function getFaviconUri(status: FaviconStatus, colorScheme: ColorScheme): string {
+-  const image = FAVICON_IMAGES[colorScheme][status];
++  const image = IS_YUNZHI_EDITION ? YUNZHI_FAVICON_IMAGE : FAVICON_IMAGES[colorScheme][status];
+   if (typeof image === "object" && "uri" in image) {
+     return image.uri;
+   }
++  if (IS_YUNZHI_EDITION) return "/brand-icon.png";
+   const suffix = status === "none" ? "" : `-${status}`;
+   return `/assets/images/favicon-${colorScheme}${suffix}.png`;
+ }
+diff --git a/packages/app/src/i18n/harmonyos-brand.ts b/packages/app/src/i18n/harmonyos-brand.ts
+new file mode 100644
+index 0000000..cbd5543
+--- /dev/null
++++ b/packages/app/src/i18n/harmonyos-brand.ts
+@@ -0,0 +1,37 @@
++import type { PostProcessorModule } from "i18next";
++import { brandApplicationText } from "@/constants/harmonyos-brand";
++
++// Explicit product-copy keys avoid relabeling the upstream daemon, CLI, skills,
++// tools, relay documentation, or text received from a user's agent.
++const appBrandKeys = new Set([
++  "sidebar.help.appName",
++  "desktop.quitting.title",
++  "desktop.daemon.management.hint",
++  "desktop.daemon.management.registrationFailed",
++  "desktop.daemon.management.pausedStopFailed",
++  "desktop.daemon.keepRunning.hint",
++  "desktop.permissions.testNotification.title",
++  "desktop.integrations.cli.keptForeign",
++  "rootError.title",
++  "onboarding.setup.title",
++  "onboarding.setup.steps.appearance.title",
++  "onboarding.title",
++  "pairing.device.hint",
++  "serviceUrl.inPaseo",
++  "panels.file.filePanels.builtin.owner",
++  "settings.notifications.sentDescription",
++  "settings.general.browserData.description",
++  "settings.general.serviceUrls.options.inApp",
++  "settings.about.updates.installMessage",
++  "settings.host.daemon.restart.offlineMessage",
++  "settings.host.daemon.restart.requestFailedMessage",
++]);
++
++export const harmonyosBrandPostProcessor: PostProcessorModule = {
++  type: "postProcessor",
++  name: "harmonyos-brand",
++  process(value, keys) {
++    const keyList = Array.isArray(keys) ? keys : [keys];
++    return keyList.some((key) => appBrandKeys.has(key)) ? brandApplicationText(value) : value;
++  },
++};
+diff --git a/packages/app/src/i18n/i18next.startup.test.ts b/packages/app/src/i18n/i18next.startup.test.ts
+index 5d8a571..df929e0 100644
+--- a/packages/app/src/i18n/i18next.startup.test.ts
++++ b/packages/app/src/i18n/i18next.startup.test.ts
+@@ -34,11 +34,12 @@ beforeAll(async () => {
+   bundle = result.outputFiles[0].text;
+ });
+ 
+-function runStartupProbe(actions = "") {
++function runStartupProbe(actions = "", edition = "paseo") {
+   return JSON.parse(
+     execFileSync(process.execPath, ["-"], {
+       cwd: path.resolve(import.meta.dirname, "../.."),
+       encoding: "utf8",
++      env: { ...process.env, EXPO_PUBLIC_HARMONYOS_EDITION: edition },
+       input: `globalThis.evaluatedLocales = [];
+          (function () { ${bundle} })();
+          const { i18n, loadLocale } = module.exports;
+@@ -114,3 +115,21 @@ describe("bundled translation startup", () => {
+     });
+   });
+ });
++
++it.each(["paseo", "yunzhi"])(
++  "keeps app branding and upstream host names separate in %s",
++  (edition) => {
++    const expectedName = edition === "yunzhi" ? "云智工坊" : "Paseo";
++    runStartupProbe(
++      `
++    for (const locale of ["en", "zh-CN", "ja", "ko", "ar", "ru", "fr", "es", "pt-BR"]) {
++      i18n.changeLanguage(locale);
++      if (i18n.t("sidebar.help.appName") !== ${JSON.stringify(expectedName)}) throw new Error("Wrong app brand: " + locale);
++      if (!i18n.t("onboarding.title").includes(${JSON.stringify(expectedName)})) throw new Error("Wrong welcome brand: " + locale);
++      if (!i18n.t("pairing.remoteSsh.helper").includes("Paseo")) throw new Error("Upstream host name lost: " + locale);
++    }
++  `,
++      edition,
++    );
++  },
++);
+diff --git a/packages/app/src/i18n/i18next.ts b/packages/app/src/i18n/i18next.ts
+index 5f081aa..78b3cf3 100644
+--- a/packages/app/src/i18n/i18next.ts
++++ b/packages/app/src/i18n/i18next.ts
+@@ -3,6 +3,7 @@ import { initReactI18next } from "react-i18next";
+ import { observeI18nInit } from "./init";
+ import type { SupportedLocale } from "./locales";
+ import { en } from "./resources/en";
++import { harmonyosBrandPostProcessor } from "./harmonyos-brand";
+ 
+ // English is the bundled fallback. Every other locale sits behind a literal dynamic
+ // import so web downloads only the selected locale chunk, while native keeps all of them
+@@ -36,9 +37,11 @@ const i18n = createInstance();
+ observeI18nInit(
+   i18n
+     .use(bundledTranslations)
++    .use(harmonyosBrandPostProcessor)
+     .use(initReactI18next)
+     .init({
+       compatibilityJSON: "v4",
++      postProcess: ["harmonyos-brand"],
+       fallbackLng: "en",
+       lng: "en",
+       partialBundledLanguages: true,
+diff --git a/packages/app/src/push-notifications/harmony-bridge.ts b/packages/app/src/push-notifications/harmony-bridge.ts
+index 667ae85..3f5ce73 100644
+--- a/packages/app/src/push-notifications/harmony-bridge.ts
++++ b/packages/app/src/push-notifications/harmony-bridge.ts
+@@ -1,5 +1,7 @@
+ import { z } from "zod";
+ import { isHarmonyApp } from "@/constants/platform";
++import { IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
++import { HARMONYOS_PRIVACY_REVISION } from "@/constants/harmonyos-privacy-policy";
+ 
+ export const HarmonyStatusSchema = z.object({
+   supported: z.boolean(),
+@@ -37,8 +39,12 @@ export function harmonyRequest(
+       reject(new Error("系统通知服务响应超时，请重试。"));
+     }, 30_000);
+     window.addEventListener("paseo-push-result", receive);
++    const privacyRevision =
++      action === "enable" && IS_YUNZHI_EDITION
++        ? `&privacyRevision=${HARMONYOS_PRIVACY_REVISION}`
++        : "";
+     window.location.assign(
+-      `paseo://app/__native/push?id=${id}&action=${action}${tap ? `&tap=${encodeURIComponent(tap)}` : ""}`,
++      `paseo://app/__native/push?id=${id}&action=${action}${tap ? `&tap=${encodeURIComponent(tap)}` : ""}${privacyRevision}`,
+     );
+   });
+ }
+diff --git a/packages/app/src/push-notifications/harmony-settings.tsx b/packages/app/src/push-notifications/harmony-settings.tsx
+index e5b38d4..f5de274 100644
+--- a/packages/app/src/push-notifications/harmony-settings.tsx
++++ b/packages/app/src/push-notifications/harmony-settings.tsx
+@@ -5,11 +5,14 @@ import type { HostProfile } from "@/types/host-connection";
+ import { Button } from "@/components/ui/button";
+ import { Switch } from "@/components/ui/switch";
+ import { Alert } from "@/components/ui/alert";
++import { HarmonyPrivacyPolicy } from "@/components/harmonyos-privacy-policy";
+ import { SettingsSection } from "@/components/settings/headings/settings-section";
+ import { settingsStyles } from "@/styles/settings";
+ import { getHarmonyStatus, subscribeHarmonyChange } from "./harmony-bridge";
+ import {
+   getHarmonySubscription,
++  hasHarmonyPushPrivacyConsent,
++  acceptHarmonyPushPrivacy,
+   subscribeHarmonySubscription,
+   setHarmonySubscription,
+   testHarmonyNotification,
+@@ -21,17 +24,26 @@ function HostNotifications({ host }: { host: HostProfile }) {
+   const connected = useHostRuntimeIsConnected(host.serverId);
+   const [, update] = useState(0);
+   const [pending, setPending] = useState(false);
++  const [needsConsent, setNeedsConsent] = useState(false);
+   const [message, setMessage] = useState("");
+   const [failed, setFailed] = useState(false);
+   useEffect(() => subscribeHarmonySubscription(() => update((value) => value + 1)), []);
+   const state = getHarmonySubscription(host.serverId);
+   const run = useCallback(
+-    async (action: "enable" | "disable" | "test") => {
++    async (action: "enable" | "disable" | "test" | "accept") => {
+       if (pending) return;
+       setPending(true);
+       setMessage("");
+       setFailed(false);
+       try {
++        if (action === "accept") {
++          await acceptHarmonyPushPrivacy();
++          setNeedsConsent(false);
++        }
++        if (action === "enable" && !(await hasHarmonyPushPrivacyConsent())) {
++          setNeedsConsent(true);
++          return;
++        }
+         if (action === "disable")
+           await revokeHarmonySubscription({ client, serverId: host.serverId });
+         else {
+@@ -55,6 +67,12 @@ function HostNotifications({ host }: { host: HostProfile }) {
+     },
+     [run],
+   );
++  const acceptPrivacy = useCallback(() => {
++    void run("accept");
++  }, [run]);
++  const cancelPrivacy = useCallback(() => {
++    setNeedsConsent(false);
++  }, []);
+   const sendTest = useCallback(() => {
+     void run("test");
+   }, [run]);
+@@ -70,7 +88,7 @@ function HostNotifications({ host }: { host: HostProfile }) {
+         <Switch
+           value={state?.enabled ?? false}
+           onValueChange={changeEnabled}
+-          disabled={pending || (!connected && !state?.enabled)}
++          disabled={pending || needsConsent || (!connected && !state?.enabled)}
+           accessibilityLabel={`${host.label} 消息推送`}
+         />
+       </View>
+@@ -87,6 +105,9 @@ function HostNotifications({ host }: { host: HostProfile }) {
+           发送测试通知
+         </Button>
+       </View>
++      {needsConsent ? (
++        <HarmonyPushConsent pending={pending} onAccept={acceptPrivacy} onCancel={cancelPrivacy} />
++      ) : null}
+       {message ? (
+         <Alert
+           size="sm"
+@@ -99,6 +120,39 @@ function HostNotifications({ host }: { host: HostProfile }) {
+   );
+ }
+ 
++function HarmonyPushConsent({
++  pending,
++  onAccept,
++  onCancel,
++}: {
++  pending: boolean;
++  onAccept: () => void;
++  onCancel: () => void;
++}) {
++  return (
++    <View testID="harmony-push-privacy-consent">
++      <View style={settingsStyles.row}>
++        <View style={settingsStyles.rowContent}>
++          <Text style={settingsStyles.rowTitle}>开启通知前请阅读隐私政策</Text>
++          <Text style={settingsStyles.rowHint}>
++            同意后，应用将申请通知权限并获取华为推送令牌，将安装标识、令牌和前后台状态发送给你选择的主机；主机通过华为
++            Push Kit 投递通知。通知不包含对话内容。拒绝不影响其他功能。
++          </Text>
++        </View>
++      </View>
++      <HarmonyPrivacyPolicy testID="harmony-push-privacy-policy" />
++      <View style={settingsStyles.row}>
++        <Button variant="outline" size="sm" disabled={pending} onPress={onCancel}>
++          暂不开启
++        </Button>
++        <Button size="sm" disabled={pending} onPress={onAccept}>
++          同意并开启通知
++        </Button>
++      </View>
++    </View>
++  );
++}
++
+ export function HarmonyNotificationsSection() {
+   const hosts = useHosts();
+   const [status, setStatus] = useState("正在检查系统通知权限…");
+diff --git a/packages/app/src/push-notifications/harmony-subscriptions.test.ts b/packages/app/src/push-notifications/harmony-subscriptions.test.ts
+index f5a8fd0..acfcdb6 100644
+--- a/packages/app/src/push-notifications/harmony-subscriptions.test.ts
++++ b/packages/app/src/push-notifications/harmony-subscriptions.test.ts
+@@ -1,7 +1,9 @@
+ import { afterEach, beforeEach, expect, it, vi } from "vitest";
+ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
++import { HARMONYOS_PRIVACY_REVISION } from "@/constants/harmonyos-privacy-policy";
+ 
+ const mock = vi.hoisted(() => ({
++  edition: "paseo" as "paseo" | "yunzhi",
+   storage: new Map<string, string>(),
+   listeners: new Set<() => void>(),
+   native: {
+@@ -14,6 +16,15 @@ const mock = vi.hoisted(() => ({
+     error: "",
+   },
+ }));
++vi.mock("@/constants/harmonyos-brand", () => ({
++  APP_NAME: "云智工坊",
++  get HARMONYOS_EDITION() {
++    return mock.edition;
++  },
++  get IS_YUNZHI_EDITION() {
++    return mock.edition === "yunzhi";
++  },
++}));
+ vi.mock("@react-native-async-storage/async-storage", () => ({
+   default: {
+     getItem: vi.fn(async (key: string) => mock.storage.get(key) ?? null),
+@@ -22,6 +33,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
+     }),
+   },
+ }));
++vi.mock("@/constants/platform", () => ({ isHarmonyApp: true }));
+ vi.mock("./harmony-bridge", () => ({
+   getHarmonyStatus: vi.fn(async () => mock.native),
+   subscribeHarmonyChange: (listener: () => void) => {
+@@ -34,6 +46,9 @@ import {
+   setHarmonySubscription,
+   revokeHarmonySubscription,
+   getHarmonySubscription,
++  testHarmonyNotification,
++  hasHarmonyPushPrivacyConsent,
++  acceptHarmonyPushPrivacy,
+ } from "./harmony-subscriptions";
+ import { getHarmonyStatus } from "./harmony-bridge";
+ const flush = async () => {
+@@ -42,7 +57,14 @@ const flush = async () => {
+ function connection() {
+   let connected = true;
+   let listener = () => {};
+-  const rpc = vi.fn(async () => ({ ready: true, message: "ready" }));
++  const rpc = vi.fn(
++    async (
++      ..._args: unknown[]
++    ): Promise<{ ready: boolean; message: string; editions?: string[] }> => ({
++      ready: true,
++      message: "ready",
++    }),
++  );
+   const client = {
+     get isConnected() {
+       return connected;
+@@ -66,13 +88,18 @@ function connection() {
+ }
+ beforeEach(() => {
+   vi.useFakeTimers();
++  vi.mocked(getHarmonyStatus).mockClear();
++  mock.edition = "paseo";
+   mock.storage.clear();
+   mock.listeners.clear();
+   mock.native.permission = true;
+   mock.native.token = "huawei-only-token";
+   mock.native.foreground = true;
+ });
+-afterEach(() => vi.useRealTimers());
++afterEach(() => {
++  vi.useRealTimers();
++  vi.unstubAllGlobals();
++});
+ 
+ it("does not re-register a revoked device when a token refresh was already pending", async () => {
+   const { client, rpc } = connection();
+@@ -172,3 +199,92 @@ it("persists offline revocation and retries it on reconnect without affecting ot
+     stop();
+   }
+ });
++
++it("refuses to send a store token or test notification to an old single-edition plugin", async () => {
++  mock.edition = "yunzhi";
++  await acceptHarmonyPushPrivacy();
++  const { client, rpc } = connection();
++  const input = { client, serverId: "old-plugin" };
++  await expect(setHarmonySubscription(input, true)).rejects.toThrow("不支持云智工坊");
++  await expect(testHarmonyNotification(input)).rejects.toThrow("不支持云智工坊");
++  expect(rpc.mock.calls.every((call) => call[1] === "service.status")).toBe(true);
++  expect(mock.storage.has("@paseo:harmony-push:old-plugin")).toBe(false);
++});
++
++it("routes store registration, testing and revocation to the store edition", async () => {
++  mock.edition = "yunzhi";
++  await acceptHarmonyPushPrivacy();
++  const { client, rpc } = connection();
++  rpc.mockResolvedValue({ ready: true, message: "ready", editions: ["paseo", "yunzhi"] });
++  const input = { client, serverId: "store-host" };
++  await setHarmonySubscription(input, true);
++  await testHarmonyNotification(input);
++  await revokeHarmonySubscription(input);
++  for (const method of ["device.register", "device.test", "device.revoke"]) {
++    expect(rpc).toHaveBeenCalledWith(
++      "harmonyos-push",
++      method,
++      expect.objectContaining({ edition: "yunzhi", installationId: mock.native.installationId }),
++    );
++  }
++});
++
++it("does not request a native token or register an opted-in store host before privacy consent", async () => {
++  mock.edition = "yunzhi";
++  const { client, rpc } = connection();
++  const input = { client, serverId: "privacy-host" };
++  mock.storage.set("@paseo:harmony-push:privacy-host", JSON.stringify({ enabled: true }));
++  const stop = startHarmonySubscription(input);
++  try {
++    await flush();
++    await expect(setHarmonySubscription(input, true)).rejects.toThrow("同意云智工坊隐私政策");
++    await expect(testHarmonyNotification(input)).rejects.toThrow("同意云智工坊隐私政策");
++    expect(getHarmonyStatus).not.toHaveBeenCalled();
++    expect(rpc).not.toHaveBeenCalled();
++    expect(getHarmonySubscription("privacy-host")?.enabled).toBe(false);
++    await acceptHarmonyPushPrivacy();
++    expect(await hasHarmonyPushPrivacyConsent()).toBe(true);
++    mock.storage.set("@yunzhi:harmony-push:privacy-consent", "old-policy");
++    expect(await hasHarmonyPushPrivacyConsent()).toBe(false);
++  } finally {
++    stop();
++  }
++});
++
++it.each([
++  ["paseo", "enable", false],
++  ["yunzhi", "enable", true],
++  ["yunzhi", "status", false],
++  ["yunzhi", "ackTap", false],
++] as const)(
++  "sends the exact native privacy revision only for %s %s",
++  async (edition, action, includesRevision) => {
++    mock.edition = edition;
++    const events = new EventTarget();
++    const assign = vi.fn<(url: string) => void>();
++    vi.stubGlobal("window", {
++      addEventListener: events.addEventListener.bind(events),
++      removeEventListener: events.removeEventListener.bind(events),
++      location: { assign },
++    });
++    const { harmonyRequest } =
++      await vi.importActual<typeof import("./harmony-bridge")>("./harmony-bridge");
++    const response = harmonyRequest(
++      action,
++      action === "ackTap" ? "harmony:hello/world" : undefined,
++    );
++    const url = new URL(assign.mock.calls[0][0]);
++    expect(url.protocol).toBe("paseo:");
++    expect(url.searchParams.get("action")).toBe(action);
++    expect(url.searchParams.get("privacyRevision")).toBe(
++      includesRevision ? HARMONYOS_PRIVACY_REVISION : null,
++    );
++    if (action === "ackTap") expect(url.searchParams.get("tap")).toBe("harmony:hello/world");
++    events.dispatchEvent(
++      new CustomEvent("paseo-push-result", {
++        detail: { id: url.searchParams.get("id"), data: { ok: true } },
++      }),
++    );
++    await expect(response).resolves.toEqual({ ok: true });
++  },
++);
+diff --git a/packages/app/src/push-notifications/harmony-subscriptions.ts b/packages/app/src/push-notifications/harmony-subscriptions.ts
+index 2995c5d..2455dc7 100644
+--- a/packages/app/src/push-notifications/harmony-subscriptions.ts
++++ b/packages/app/src/push-notifications/harmony-subscriptions.ts
+@@ -1,5 +1,7 @@
+ import AsyncStorage from "@react-native-async-storage/async-storage";
+ import { z } from "zod";
++import { APP_NAME, HARMONYOS_EDITION, IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
++import { HARMONYOS_PRIVACY_REVISION } from "@/constants/harmonyos-privacy-policy";
+ import { getHarmonyStatus, subscribeHarmonyChange } from "./harmony-bridge";
+ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+ import type { RevokePushNotificationsInput, StartPushNotificationsInput } from "./internal/types";
+@@ -13,9 +15,46 @@ export interface RevokeHarmonyPushInput extends Omit<RevokePushNotificationsInpu
+ }
+ 
+ const PLUGIN = "harmonyos-push";
++const PRIVACY_CONSENT_KEY = "@yunzhi:harmony-push:privacy-consent";
++const PRIVACY_REQUIRED = `请先阅读并同意${APP_NAME}隐私政策，再开启消息推送。`;
++export async function hasHarmonyPushPrivacyConsent(): Promise<boolean> {
++  if (!IS_YUNZHI_EDITION) return true;
++  try {
++    return (await AsyncStorage.getItem(PRIVACY_CONSENT_KEY)) === HARMONYOS_PRIVACY_REVISION;
++  } catch {
++    return false;
++  }
++}
++export async function acceptHarmonyPushPrivacy(): Promise<void> {
++  if (IS_YUNZHI_EDITION)
++    await AsyncStorage.setItem(PRIVACY_CONSENT_KEY, HARMONYOS_PRIVACY_REVISION);
++}
++async function requirePushPrivacyConsent(): Promise<void> {
++  if (!(await hasHarmonyPushPrivacyConsent())) throw new Error(PRIVACY_REQUIRED);
++}
+ const key = (id: string) => `@paseo:harmony-push:${id}`;
+ const Preference = z.object({ enabled: z.boolean(), revoke: z.boolean().default(false) });
+-const Result = z.object({ ready: z.boolean(), message: z.string() });
++const Result = z.object({
++  ready: z.boolean(),
++  message: z.string(),
++  editions: z.array(z.enum(["paseo", "yunzhi"])).optional(),
++});
++function editionInput() {
++  return IS_YUNZHI_EDITION ? { edition: HARMONYOS_EDITION } : {};
++}
++function requireEditionSupport(service: z.infer<typeof Result>) {
++  if (IS_YUNZHI_EDITION && !service.editions?.includes("yunzhi")) {
++    throw new Error(`主机推送插件不支持${APP_NAME}，请更新 HarmonyOS Push 插件。`);
++  }
++}
++async function checkEditionSupport(client: HarmonyPushClient) {
++  if (!IS_YUNZHI_EDITION) return;
++  const service = Result.parse(
++    await client.invokePluginRpc(PLUGIN, "service.status", editionInput()),
++  );
++  requireEditionSupport(service);
++}
++
+ export interface HarmonySubscriptionState {
+   enabled: boolean;
+   message: string;
+@@ -57,12 +96,64 @@ function problem(error: unknown) {
+   // RPC errors may contain a vendor response; only known local messages reach the UI.
+   if (
+     error instanceof Error &&
+-    /^(系统通知|通知权限|Push Kit|设备与|获取华为|仅鸿蒙|无法开启)/.test(error.message)
++    /^(系统通知|通知权限|Push Kit|设备与|获取华为|仅鸿蒙|无法开启|主机推送插件|请先阅读)/.test(
++      error.message,
++    )
+   )
+     return error.message;
+   return "主机推送服务不可用，请确认已安装并启用 HarmonyOS Push 插件后重试。";
+ }
+ 
++async function syncPreference(
++  input: StartHarmonyPushInput,
++  isCurrent: () => boolean,
++): Promise<void> {
++  const preference = await read(input.serverId);
++  if (!isCurrent()) return;
++  publish(
++    input.serverId,
++    preference.enabled,
++    input.client.isConnected ? "" : "等待主机连接后同步通知设置。",
++  );
++  if (!input.client.isConnected || (!preference.enabled && !preference.revoke)) return;
++  const privacyAccepted = await hasHarmonyPushPrivacyConsent();
++  if (!isCurrent()) return;
++  if (preference.enabled && !privacyAccepted) {
++    publish(input.serverId, false, PRIVACY_REQUIRED);
++    return;
++  }
++  await checkEditionSupport(input.client);
++  if (!isCurrent()) return;
++  const status = await getHarmonyStatus();
++  if (!isCurrent()) return;
++  if (!preference.enabled || !status.permission) {
++    await input.client.invokePluginRpc(PLUGIN, "device.revoke", {
++      ...editionInput(),
++      installationId: status.installationId,
++    });
++    if (!preference.enabled)
++      await AsyncStorage.setItem(key(input.serverId), JSON.stringify({ enabled: false }));
++    else
++      publish(
++        input.serverId,
++        true,
++        `通知权限已关闭，请在系统通知设置中允许 ${APP_NAME}。其他设备不受影响。`,
++      );
++    return;
++  }
++  if (!status.token) throw new Error(status.error || "获取华为推送令牌失败，请重新开启通知。");
++  const result = Result.parse(
++    await input.client.invokePluginRpc(PLUGIN, "device.register", {
++      ...editionInput(),
++      installationId: status.installationId,
++      serverId: input.serverId,
++      token: status.token,
++      foreground: status.foreground,
++    }),
++  );
++  if (isCurrent()) publish(input.serverId, true, result.message);
++}
++
+ export function startHarmonySubscription(input: StartHarmonyPushInput): () => void {
+   let stopped = false;
+   let running = false;
+@@ -77,40 +168,7 @@ export function startHarmonySubscription(input: StartHarmonyPushInput): () => vo
+     const revision = currentRevision(input.serverId);
+     const isCurrent = () => !stopped && revision === currentRevision(input.serverId);
+     try {
+-      const preference = await read(input.serverId);
+-      if (!isCurrent()) return;
+-      publish(
+-        input.serverId,
+-        preference.enabled,
+-        input.client.isConnected ? "" : "等待主机连接后同步通知设置。",
+-      );
+-      if (!input.client.isConnected || (!preference.enabled && !preference.revoke)) return;
+-      const status = await getHarmonyStatus();
+-      if (!isCurrent()) return;
+-      if (!preference.enabled || !status.permission) {
+-        await input.client.invokePluginRpc(PLUGIN, "device.revoke", {
+-          installationId: status.installationId,
+-        });
+-        if (!preference.enabled)
+-          await AsyncStorage.setItem(key(input.serverId), JSON.stringify({ enabled: false }));
+-        else
+-          publish(
+-            input.serverId,
+-            true,
+-            "通知权限已关闭，请在系统通知设置中允许 Paseo。其他设备不受影响。",
+-          );
+-        return;
+-      }
+-      if (!status.token) throw new Error(status.error || "获取华为推送令牌失败，请重新开启通知。");
+-      const result = Result.parse(
+-        await input.client.invokePluginRpc(PLUGIN, "device.register", {
+-          installationId: status.installationId,
+-          serverId: input.serverId,
+-          token: status.token,
+-          foreground: status.foreground,
+-        }),
+-      );
+-      if (isCurrent()) publish(input.serverId, true, result.message);
++      await syncPreference(input, isCurrent);
+     } catch (error) {
+       if (!stopped) publish(input.serverId, (await read(input.serverId)).enabled, problem(error));
+     } finally {
+@@ -144,15 +202,20 @@ export async function setHarmonySubscription(
+ ): Promise<void> {
+   const revision = revise(input.serverId);
+   if (enabled) {
++    await requirePushPrivacyConsent();
+     if (!input.client.isConnected) throw new Error("请先连接此主机。");
+-    const service = Result.parse(await input.client.invokePluginRpc(PLUGIN, "service.status", {}));
++    const service = Result.parse(
++      await input.client.invokePluginRpc(PLUGIN, "service.status", editionInput()),
++    );
++    requireEditionSupport(service);
+     if (!service.ready) throw new Error(service.message);
+     const native = await getHarmonyStatus(true);
+     if (revision !== revisions.get(input.serverId)) throw new Error("通知设置已更改，请重新操作。");
+     if (!native.permission || !native.token)
+-      throw new Error(native.error || "通知权限未开启，请允许 Paseo 发送通知。");
++      throw new Error(native.error || `通知权限未开启，请允许 ${APP_NAME} 发送通知。`);
+     const result = Result.parse(
+       await input.client.invokePluginRpc(PLUGIN, "device.register", {
++        ...editionInput(),
+         installationId: native.installationId,
+         serverId: input.serverId,
+         token: native.token,
+@@ -179,8 +242,10 @@ export async function revokeHarmonySubscription(input: RevokeHarmonyPushInput):
+   publish(input.serverId, false, "通知已关闭。");
+   if (!input.client?.isConnected) return;
+   try {
++    await checkEditionSupport(input.client);
+     const native = await getHarmonyStatus();
+     await input.client.invokePluginRpc(PLUGIN, "device.revoke", {
++      ...editionInput(),
+       installationId: native.installationId,
+     });
+     await AsyncStorage.setItem(key(input.serverId), JSON.stringify({ enabled: false }));
+@@ -190,9 +255,12 @@ export async function revokeHarmonySubscription(input: RevokeHarmonyPushInput):
+ }
+ 
+ export async function testHarmonyNotification(input: StartHarmonyPushInput): Promise<string> {
++  await requirePushPrivacyConsent();
++  await checkEditionSupport(input.client);
+   const native = await getHarmonyStatus();
+   const result = Result.parse(
+     await input.client.invokePluginRpc(PLUGIN, "device.test", {
++      ...editionInput(),
+       installationId: native.installationId,
+     }),
+   );
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index 60fe376..57b8839 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -72,6 +72,8 @@ import { Button } from "@/components/ui/button";
+ import { Switch } from "@/components/ui/switch";
+ import { CommunityLinks } from "@/components/community-links";
+ import { HARMONYOS_REPOSITORY_URL } from "@/constants/harmonyos";
++import { APP_REPOSITORY_LABEL, IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
++import { HarmonyBrandCredits } from "@/components/harmonyos-brand-credits";
+ import { openExternalUrl } from "@/utils/open-external-url";
+ import { SegmentedControl } from "@/components/ui/segmented-control";
+ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+@@ -594,10 +596,11 @@ function AboutSection({ appVersionText, isDesktopApp, diagnostics }: AboutSectio
+             testID="about-harmonyos-repository"
+           >
+             <View style={settingsStyles.rowContent}>
+-              <Text style={settingsStyles.rowTitle}>Paseo for HarmonyOS</Text>
++              <Text style={settingsStyles.rowTitle}>{APP_REPOSITORY_LABEL}</Text>
+               <Text style={settingsStyles.rowHint}>{HARMONYOS_REPOSITORY_URL}</Text>
+             </View>
+           </Pressable>
++          {IS_YUNZHI_EDITION ? <HarmonyBrandCredits /> : null}
+           {isDesktopApp ? <DesktopAppUpdateRow /> : null}
+         </View>
+       </SettingsSection>
+diff --git a/packages/app/src/screens/startup-splash-screen.tsx b/packages/app/src/screens/startup-splash-screen.tsx
+index 7ca152e..da49719 100644
+--- a/packages/app/src/screens/startup-splash-screen.tsx
++++ b/packages/app/src/screens/startup-splash-screen.tsx
+@@ -25,6 +25,7 @@ import { TitlebarDragSurface } from "@/components/desktop/titlebar-drag-surface"
+ import { isNative, isWeb } from "@/constants/platform";
+ import { useNativeSplashHold } from "@/native-splash";
+ import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
++import { APP_DOCS_URL, APP_ISSUES_URL, IS_YUNZHI_EDITION } from "@/constants/harmonyos-brand";
+ 
+ interface StartupSplashScreenProps {
+   bootstrapState?: {
+@@ -33,8 +34,8 @@ interface StartupSplashScreenProps {
+   };
+ }
+ 
+-const GITHUB_ISSUE_URL = "https://github.com/getpaseo/paseo/issues/new";
+-const DOCS_URL = "https://paseo.sh/docs";
++const GITHUB_ISSUE_URL = APP_ISSUES_URL;
++const DOCS_URL = APP_DOCS_URL;
+ 
+ // On native this screen sits under the launch splash and takes over when it fades, so its logo
+ // matches the launch logo: 135dp wide, which the glyph reaches at this SVG size.
+@@ -88,6 +89,8 @@ function ensureWebSplashShimmerKeyframes() {
+ function LogoShimmer() {
+   const { theme } = useUnistyles();
+ 
++  if (IS_YUNZHI_EDITION) return <PaseoLogo size={LOGO_SIZE} />;
++
+   if (isWeb) {
+     return <WebLogoShimmer color={theme.colors.foreground} />;
+   }
+diff --git a/packages/app/src/screens/workspace/workspace-route-state.ts b/packages/app/src/screens/workspace/workspace-route-state.ts
+index b1435c2..40b1df7 100644
+--- a/packages/app/src/screens/workspace/workspace-route-state.ts
++++ b/packages/app/src/screens/workspace/workspace-route-state.ts
+@@ -1,4 +1,5 @@
+ import type { DaemonHelloRejection } from "@getpaseo/client/internal/daemon-client";
++import { brandApplicationText } from "@/constants/harmonyos-brand";
+ import type { HostRuntimeConnectionStatus } from "@/runtime/host-runtime";
+ import type { WorkspaceDescriptor } from "@/stores/session-store";
+ import type { WorkspaceRecoveryModel } from "@/workspace-recovery/model";
+@@ -108,7 +109,7 @@ export function resolveWorkspaceRouteState(input: {
+       return {
+         kind: "recoveryUnavailable",
+         hostName: input.hostName,
+-        message: "Update Paseo to recover this workspace.",
++        message: brandApplicationText("Update Paseo to recover this workspace."),
+       };
+     case "inspectionFailed":
+       return {

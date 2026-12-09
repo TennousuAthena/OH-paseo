@@ -1,0 +1,1525 @@
+diff --git a/packages/app/src/agent-profiles/settings/agent-profile-row.tsx b/packages/app/src/agent-profiles/settings/agent-profile-row.tsx
+index 7f2520e..228c580 100644
+--- a/packages/app/src/agent-profiles/settings/agent-profile-row.tsx
++++ b/packages/app/src/agent-profiles/settings/agent-profile-row.tsx
+@@ -36,6 +36,7 @@ import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
+ import { PressHighlight } from "@/components/ui/press-highlight";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+ import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
++import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
+ import { settingsStyles } from "@/styles/settings";
+ import { ICON_SIZE, type Theme } from "@/styles/theme";
+ import { AgentProfileGlyph } from "../internal/agent-profile-glyph";
+@@ -320,10 +321,11 @@ export function AgentProfileRow({
+ }: AgentProfileRowProps): ReactElement {
+   const { t } = useTranslation();
+   const isCompactFormFactor = useIsCompactFormFactor();
+-  const { finePointer, touchScreen } = usePointerCapabilities();
++  const { touchScreen } = usePointerCapabilities();
++  const lacksHover = useRevealsWithoutHover();
+   const [isHovered, setIsHovered] = useState(false);
+ 
+-  const alwaysShowAffordances = !finePointer || touchScreen || isCompactFormFactor;
++  const alwaysShowAffordances = lacksHover || touchScreen;
+   const { showKebab, menuProps } = useOpenKebabMenuVisibility(
+     isHovered || dragging || alwaysShowAffordances,
+   );
+diff --git a/packages/app/src/agent-stream/turn-footer.browser.test.tsx b/packages/app/src/agent-stream/turn-footer.browser.test.tsx
+index e11dde6..324f9d7 100644
+--- a/packages/app/src/agent-stream/turn-footer.browser.test.tsx
++++ b/packages/app/src/agent-stream/turn-footer.browser.test.tsx
+@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { page } from "vitest/browser";
+ import { FloatingPanelPortalHost } from "@/components/ui/floating-panel-portal";
+ import { i18n } from "@/i18n/i18next";
++import { tapWithFinger } from "@/test/finger-tap";
+ import type { TurnTiming } from "@/timeline/turn-time";
+ import type { StreamItem } from "@/types/stream";
+ import { createNativeStreamStrategy } from "./strategy-native";
+@@ -14,6 +15,12 @@ import { CompletedTurnFooterRow } from "./turn-footer";
+ 
+ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+ 
++// A bottom sheet does not mount here. What matters is which of the card and the sheet is asked for.
++vi.mock("@/components/details-sheet", () => ({
++  DetailsSheet: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
++    open ? <div data-testid="details-sheet">{children}</div> : null,
++}));
++
+ // A Sunday, so a turn that ended on Friday shows a weekday timestamp.
+ const NOW = new Date(2026, 10, 8, 5, 0);
+ const FRIDAY_NIGHT = new Date(2026, 10, 6, 23, 11);
+@@ -142,6 +149,24 @@ describe("turn stats", () => {
+     await expect.element(card.getByText("$0.42")).toBeVisible();
+   });
+ 
++  // A touch laptop reports a mouse, so only the events say that a finger is tapping.
++  it("opens the metrics in a sheet, not a hover card, when a finger taps the trigger", async () => {
++    renderFooterWithMetrics(metrics);
++
++    tapWithFinger(page.getByRole("button", { name: "Turn stats" }).element());
++
++    await expect.element(page.getByTestId("details-sheet").getByText("opus")).toBeVisible();
++    expect(page.getByRole("dialog", { name: "Turn stats" }).elements()).toHaveLength(0);
++  });
++
++  it("swaps the duration for the end time when a finger taps it", async () => {
++    renderFooterWithMetrics(undefined);
++
++    tapWithFinger(page.getByText("Worked for 26s").element());
++
++    await expect.element(page.getByTestId("turn-footer-timing-label")).toHaveTextContent("Friday");
++  });
++
+   it("keeps the footer's height when the trigger appears", () => {
+     renderFooterWithMetrics(undefined);
+     const without = host.getBoundingClientRect().height;
+diff --git a/packages/app/src/components/context-window-details.browser.test.tsx b/packages/app/src/components/context-window-details.browser.test.tsx
+index 3086728..d5fdc1b 100644
+--- a/packages/app/src/components/context-window-details.browser.test.tsx
++++ b/packages/app/src/components/context-window-details.browser.test.tsx
+@@ -4,8 +4,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+ import type { AgentMetric } from "@getpaseo/protocol/agent-types";
+ import { afterEach, beforeEach, expect, it, vi } from "vitest";
+ import { page } from "vitest/browser";
++import { PortalProvider } from "@gorhom/portal";
++import { FloatingPanelPortalHost } from "@/components/ui/floating-panel-portal";
+ import { i18n } from "@/i18n/i18next";
++import { tapWithFinger } from "@/test/finger-tap";
+ import { ContextWindowDetails } from "./context-window-details";
++import { ContextWindowMeter } from "./context-window-meter";
++
++// A bottom sheet does not mount here. What matters is which of the card and the sheet is asked for.
++vi.mock("@/components/details-sheet", () => ({
++  DetailsSheet: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
++    open ? <div data-testid="details-sheet">{children}</div> : null,
++}));
+ 
+ const CONTEXT = { percentage: 40, usedTokens: 80_000, maxTokens: 200_000 };
+ 
+@@ -63,3 +73,30 @@ it("leaves the cost to the provider when it reports one", async () => {
+   await expect.element(page.getByText("$1.25")).toBeVisible();
+   expect(page.getByText("Session cost $1.20").elements()).toHaveLength(0);
+ });
++
++// A touch laptop reports a mouse, so only the events say that a finger is tapping.
++it("opens the meter's details in a sheet, not a hover card, for a finger", async () => {
++  act(() =>
++    root.render(
++      <QueryClientProvider client={new QueryClient()}>
++        <PortalProvider>
++          <ContextWindowMeter
++            serverId="server"
++            agentId="agent"
++            maxTokens={CONTEXT.maxTokens}
++            usedTokens={CONTEXT.usedTokens}
++            totalCostUsd={1.2}
++          />
++          <FloatingPanelPortalHost />
++        </PortalProvider>
++      </QueryClientProvider>,
++    ),
++  );
++
++  tapWithFinger(page.getByTestId("context-window-meter").element());
++
++  await expect
++    .element(page.getByTestId("details-sheet").getByText("Session cost $1.20"))
++    .toBeVisible();
++  expect(page.getByTestId("context-window-details").elements()).toHaveLength(0);
++});
+diff --git a/packages/app/src/components/context-window-meter.tsx b/packages/app/src/components/context-window-meter.tsx
+index 766eeef..b0fc241 100644
+--- a/packages/app/src/components/context-window-meter.tsx
++++ b/packages/app/src/components/context-window-meter.tsx
+@@ -173,8 +173,8 @@ export function ContextWindowMeter({
+   const showsUsage = useHostReportsUsage(serverId);
+   const isWide = showsUsage || sessionMetrics.length > 0;
+   const popoverWidth = Math.min(USAGE_POPOVER_WIDTH, width - 24);
+-  // Compact screens and touch-first browsers open the details in a sheet, which can hold a
+-  // pressable Refresh.
++  // Compact screens, touch-first browsers and a finger on a touch laptop open the details in a
++  // sheet, which can hold a pressable Refresh.
+   const isCompact = useIsCompactFormFactor();
+   const { finePointer } = usePointerCapabilities();
+   const opensSheet = isCompact || (isWeb && !finePointer);
+@@ -228,6 +228,20 @@ export function ContextWindowMeter({
+     ? t("contextWindow.accessibility", { percentage: context.percentage })
+     : t("contextWindow.accessibilityNoData");
+ 
++  const detailsSheet = (
++    <DetailsSheet open={isSheetOpen} onClose={closeSheet} title={t("contextWindow.title")}>
++      <ContextWindowDetails
++        serverId={serverId}
++        agentId={agentId}
++        context={context}
++        sessionCost={formattedSessionCost}
++        sessionMetrics={sessionMetrics}
++        showTitle={false}
++        refreshable
++      />
++    </DetailsSheet>
++  );
++
+   if (opensSheet) {
+     return (
+       <>
+@@ -241,17 +255,7 @@ export function ContextWindowMeter({
+           {ring}
+           {percentageLabel}
+         </Pressable>
+-        <DetailsSheet open={isSheetOpen} onClose={closeSheet} title={t("contextWindow.title")}>
+-          <ContextWindowDetails
+-            serverId={serverId}
+-            agentId={agentId}
+-            context={context}
+-            sessionCost={formattedSessionCost}
+-            sessionMetrics={sessionMetrics}
+-            showTitle={false}
+-            refreshable
+-          />
+-        </DetailsSheet>
++        {detailsSheet}
+       </>
+     );
+   }
+@@ -299,37 +303,40 @@ export function ContextWindowMeter({
+   }
+ 
+   return (
+-    <HoverCard>
+-      <HoverCardTrigger focusable accessibilityLabel={accessibilityLabel}>
+-        <View
+-          style={containerStyle}
+-          testID="context-window-meter"
+-          accessibilityRole="image"
+-          accessibilityLabel={accessibilityLabel}
++    <>
++      <HoverCard onFingerPress={openSheet}>
++        <HoverCardTrigger focusable accessibilityLabel={accessibilityLabel}>
++          <View
++            style={containerStyle}
++            testID="context-window-meter"
++            accessibilityRole="image"
++            accessibilityLabel={accessibilityLabel}
++          >
++            {ring}
++            {percentageLabel}
++          </View>
++        </HoverCardTrigger>
++        <HoverCardContent
++          placement="top"
++          offset={8}
++          role="dialog"
++          accessibilityLabel={t("contextWindow.title")}
++          testID="context-window-details"
++          style={popoverStyle}
+         >
+-          {ring}
+-          {percentageLabel}
+-        </View>
+-      </HoverCardTrigger>
+-      <HoverCardContent
+-        placement="top"
+-        offset={8}
+-        role="dialog"
+-        accessibilityLabel={t("contextWindow.title")}
+-        testID="context-window-details"
+-        style={popoverStyle}
+-      >
+-        <ContextWindowDetails
+-          serverId={serverId}
+-          agentId={agentId}
+-          context={context}
+-          sessionCost={formattedSessionCost}
+-          sessionMetrics={sessionMetrics}
+-          showTitle
+-          refreshable
+-        />
+-      </HoverCardContent>
+-    </HoverCard>
++          <ContextWindowDetails
++            serverId={serverId}
++            agentId={agentId}
++            context={context}
++            sessionCost={formattedSessionCost}
++            sessionMetrics={sessionMetrics}
++            showTitle
++            refreshable
++          />
++        </HoverCardContent>
++      </HoverCard>
++      {detailsSheet}
++    </>
+   );
+ }
+ 
+diff --git a/packages/app/src/components/markdown/quote-block.web.tsx b/packages/app/src/components/markdown/quote-block.web.tsx
+index 726ea60..e00e96e 100644
+--- a/packages/app/src/components/markdown/quote-block.web.tsx
++++ b/packages/app/src/components/markdown/quote-block.web.tsx
+@@ -6,6 +6,7 @@ import { createElementClipboardContent } from "@/assistant-selection-copy/conten
+ import { smallIconButtonChromeFrameSize } from "@/components/ui/icon-button-chrome";
+ import { paneContentToolbarIconSize } from "@/components/ui/pane-content-toolbar";
+ import { useIsCompactFormFactor } from "@/constants/layout";
++import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
+ import { writeClipboardContent } from "@/utils/rich-clipboard";
+ import { getDefaultMarkdownClipboardEnvironment } from "@/utils/rich-clipboard-default-environment";
+ import { BlockCopyButton, blockCopyGlyphInset } from "./block-copy-button";
+@@ -15,10 +16,10 @@ interface WebBlockquoteProps extends BlockquoteRendererProps {
+ }
+ 
+ /**
+- * Room the quote reserves so the control never covers its text. Compact layouts always
+- * show the control, so it gets a band above the body and the text keeps the full width.
+- * Wide layouts reveal it on hover, where a band would leave an empty strip above every
+- * quote, so the text wraps short of it instead.
++ * Room the quote reserves so the control never covers its text. A compact layout is too
++ * narrow to give up a column, so the control gets a band above the body and the text keeps
++ * the full width. A wide layout wraps the text short of it instead: with a mouse the control
++ * is hidden until hover, and a band would leave an empty strip above every quote.
+  */
+ function copyRoom(compact: boolean, glyphInset: number) {
+   if (compact) {
+@@ -34,6 +35,7 @@ export const WebBlockquote = withUnistyles(
+     const quote = useRef<HTMLQuoteElement>(null);
+     const [hovered, setHovered] = useState(false);
+     const compact = useIsCompactFormFactor();
++    const alwaysShowCopy = useRevealsWithoutHover();
+     const enter = useCallback(() => setHovered(true), []);
+     const leave = useCallback(() => setHovered(false), []);
+     const style = useMemo(
+@@ -60,7 +62,7 @@ export const WebBlockquote = withUnistyles(
+       >
+         <BlockCopyButton
+           onCopy={copy}
+-          visible={hovered || compact}
++          visible={hovered || alwaysShowCopy}
+           label={t("message.actions.copyQuote")}
+         />
+         {children}
+diff --git a/packages/app/src/components/message.tsx b/packages/app/src/components/message.tsx
+index 355a9fd..105c7ba 100644
+--- a/packages/app/src/components/message.tsx
++++ b/packages/app/src/components/message.tsx
+@@ -28,6 +28,7 @@ import { isNative, isWeb } from "@/constants/platform";
+ import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
+ import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
+ import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
++import { isPressFromTouch } from "@/hooks/touch-input";
+ import { useRevealedText, type MarkdownPhase } from "@/hooks/use-revealed-text";
+ import { ICON_SIZE, type Theme } from "@/styles/theme";
+ import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
+@@ -668,23 +669,12 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
+ 
+ const TIMESTAMP_REVEAL_MS = 3000;
+ 
+-/**
+- * Footer rendered next to the copy button at the end of an assistant turn.
+- * Shows the turn duration and swaps to the end timestamp when both are known.
+- * A turn without a visible start shows its end timestamp directly.
+- */
+-export const AssistantTurnFooter = memo(function AssistantTurnFooter({
+-  getContent,
+-  completedAt,
+-  durationMs,
+-  onFork,
+-  metrics,
+-}: AssistantTurnFooterProps) {
+-  const { t } = useTranslation();
+-  const { finePointer } = usePointerCapabilities();
++/** A mouse swaps the footer's label by hovering it; a finger or touch screen presses it. */
++function useTimestampSwap(canSwap: boolean) {
+   const [hovered, setHovered] = useState(false);
+   const [pressedReveal, setPressedReveal] = useState(false);
+   const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
++  const { finePointer } = usePointerCapabilities();
+ 
+   useEffect(() => {
+     return () => {
+@@ -695,24 +685,10 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
+     };
+   }, []);
+ 
+-  const durationLabel = useMemo(
+-    () =>
+-      durationMs !== undefined && durationMs !== null ? getTurnDurationLabel(durationMs, t) : "",
+-    [durationMs, t],
+-  );
+-  const timestampLabel = useMemo(
+-    () => (completedAt ? formatMessageTimestamp(completedAt) : ""),
+-    [completedAt],
+-  );
+-
+-  const primaryLabel = durationLabel || timestampLabel;
+-  const canSwap = Boolean(durationLabel && timestampLabel);
+-  const showTimestamp = canSwap && (finePointer ? hovered : pressedReveal);
+-
+   const handleHoverIn = useCallback(() => setHovered(true), []);
+   const handleHoverOut = useCallback(() => setHovered(false), []);
+   const handlePress = useCallback(() => {
+-    if (finePointer || !canSwap) return;
++    if ((finePointer && !isPressFromTouch()) || !canSwap) return;
+     if (revealTimerRef.current) {
+       clearTimeout(revealTimerRef.current);
+     }
+@@ -722,6 +698,37 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
+       revealTimerRef.current = null;
+     }, TIMESTAMP_REVEAL_MS);
+   }, [canSwap, finePointer]);
++
++  const showTimestamp = canSwap && (pressedReveal || (finePointer && hovered));
++  return { showTimestamp, handlePress, handleHoverIn, handleHoverOut };
++}
++
++/**
++ * Footer rendered next to the copy button at the end of an assistant turn.
++ * Shows the turn duration and swaps to the end timestamp when both are known.
++ * A turn without a visible start shows its end timestamp directly.
++ */
++export const AssistantTurnFooter = memo(function AssistantTurnFooter({
++  getContent,
++  completedAt,
++  durationMs,
++  onFork,
++  metrics,
++}: AssistantTurnFooterProps) {
++  const { t } = useTranslation();
++  const durationLabel = useMemo(
++    () =>
++      durationMs !== undefined && durationMs !== null ? getTurnDurationLabel(durationMs, t) : "",
++    [durationMs, t],
++  );
++  const timestampLabel = useMemo(
++    () => (completedAt ? formatMessageTimestamp(completedAt) : ""),
++    [completedAt],
++  );
++
++  const primaryLabel = durationLabel || timestampLabel;
++  const canSwap = Boolean(durationLabel && timestampLabel);
++  const { showTimestamp, handlePress, handleHoverIn, handleHoverOut } = useTimestampSwap(canSwap);
+   const handleFork = useCallback(
+     (target: AssistantForkTarget) => {
+       return onFork?.(target);
+@@ -1834,6 +1841,11 @@ function useDetailWheelPropagationBlocker(input: {
+   }, [detailWrapperRef, enabled]);
+ }
+ 
++function useRevealedByHover(isHovered: boolean): boolean {
++  const alwaysShow = useRevealsWithoutHover();
++  return alwaysShow || isHovered;
++}
++
+ export const ExpandableBadge = memo(function ExpandableBadge({
+   label,
+   style,
+@@ -1854,6 +1866,7 @@ export const ExpandableBadge = memo(function ExpandableBadge({
+   const resolvedDisableOuterSpacing = useDisableOuterSpacing(disableOuterSpacing);
+   const { finePointer } = usePointerCapabilities();
+   const [isHovered, setIsHovered] = useState(false);
++  const showOpenFile = useRevealedByHover(isHovered);
+   const [isOpenFileHovered, setIsOpenFileHovered] = useState(false);
+   const [isPressed, setIsPressed] = useState(false);
+   const isInteractive = Boolean(onToggle);
+@@ -1993,7 +2006,7 @@ export const ExpandableBadge = memo(function ExpandableBadge({
+             isLoading={isLoading}
+           />
+         </Pressable>
+-        {onOpenFile && isHovered ? (
++        {onOpenFile && showOpenFile ? (
+           <Pressable
+             onPress={handleOpenFilePress}
+             onHoverIn={handleOpenFileHoverIn}
+diff --git a/packages/app/src/components/resize-handle-tap-through.ts b/packages/app/src/components/resize-handle-tap-through.ts
+new file mode 100644
+index 0000000..299f587
+--- /dev/null
++++ b/packages/app/src/components/resize-handle-tap-through.ts
+@@ -0,0 +1,7 @@
++import type { RefObject } from "react";
++import type { View } from "react-native";
++
++/** Native views cannot ask what lies under a point. The web file hands taps through. */
++export function useResizeHandleTapThrough(): RefObject<View | null> | undefined {
++  return undefined;
++}
+diff --git a/packages/app/src/components/resize-handle-tap-through.web.ts b/packages/app/src/components/resize-handle-tap-through.web.ts
+new file mode 100644
+index 0000000..88f04a0
+--- /dev/null
++++ b/packages/app/src/components/resize-handle-tap-through.web.ts
+@@ -0,0 +1,46 @@
++import { useEffect, useRef } from "react";
++import type { View } from "react-native";
++import { SIDEBAR_RESIZE_ACTIVATION_OFFSET } from "@/components/sidebar-resize-handle-layout";
++
++/**
++ * A touch resize handle lies over the trailing controls of the rows beside it. Only a drag is
++ * meant for the handle, so a tap that stayed put goes on to whatever is under it.
++ */
++export function attachTapThrough(layer: Element): () => void {
++  const doc = layer.ownerDocument;
++  const view = doc.defaultView;
++  if (!view) return () => {};
++  let startX = 0;
++
++  const handlePointerDown = (event: Event) => {
++    startX = (event as PointerEvent).clientX;
++  };
++  const handleClick = (event: Event) => {
++    const { clientX, clientY } = event as MouseEvent;
++    // Past the activation distance the finger was resizing, even if the browser still saw a tap.
++    if (Math.abs(clientX - startX) >= SIDEBAR_RESIZE_ACTIVATION_OFFSET) return;
++    const beneath = doc
++      .elementsFromPoint(clientX, clientY)
++      .find((element) => !layer.contains(element));
++    beneath?.dispatchEvent(
++      new view.MouseEvent("click", { bubbles: true, cancelable: true, clientX, clientY }),
++    );
++  };
++
++  layer.addEventListener("pointerdown", handlePointerDown);
++  layer.addEventListener("click", handleClick);
++  return () => {
++    layer.removeEventListener("pointerdown", handlePointerDown);
++    layer.removeEventListener("click", handleClick);
++  };
++}
++
++/** Ref for the view that wraps a touch resize handle's grab target. */
++export function useResizeHandleTapThrough() {
++  const ref = useRef<View>(null);
++  useEffect(() => {
++    const layer = ref.current as unknown as Element | null;
++    return layer ? attachTapThrough(layer) : undefined;
++  }, []);
++  return ref;
++}
+diff --git a/packages/app/src/components/sidebar-resize-handle-layout.test.ts b/packages/app/src/components/sidebar-resize-handle-layout.test.ts
+index 909f829..cb1e598 100644
+--- a/packages/app/src/components/sidebar-resize-handle-layout.test.ts
++++ b/packages/app/src/components/sidebar-resize-handle-layout.test.ts
+@@ -1,4 +1,6 @@
+-import { describe, expect, it } from "vitest";
++import { JSDOM } from "jsdom";
++import { describe, expect, it, vi } from "vitest";
++import { attachTapThrough } from "./resize-handle-tap-through.web";
+ import { resolveSidebarResizeHandleGeometry } from "./sidebar-resize-handle-layout";
+ 
+ const MIN_TOUCH_TARGET = 24;
+@@ -19,3 +21,40 @@ describe("resolveSidebarResizeHandleGeometry", () => {
+     expect(geometry.height).toBeNull();
+   });
+ });
++
++describe("attachTapThrough", () => {
++  function renderGripOverMenu() {
++    const dom = new JSDOM('<div id="layer"><div id="grip"></div></div><button id="menu"></button>');
++    const { document, MouseEvent } = dom.window;
++    const layer = document.getElementById("layer")!;
++    const grip = document.getElementById("grip")!;
++    const menu = document.getElementById("menu")!;
++    document.elementsFromPoint = () => [grip, menu, document.body];
++    const onMenuClick = vi.fn();
++    menu.addEventListener("click", onMenuClick);
++    attachTapThrough(layer);
++
++    function touchGrip({ from, to }: { from: number; to: number }) {
++      grip.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: from }));
++      grip.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: to }));
++    }
++
++    return { touchGrip, onMenuClick };
++  }
++
++  it("hands a tap on the grip to the control underneath", () => {
++    const { touchGrip, onMenuClick } = renderGripOverMenu();
++
++    touchGrip({ from: 300, to: 302 });
++
++    expect(onMenuClick).toHaveBeenCalledTimes(1);
++  });
++
++  it("keeps a drag for the handle", () => {
++    const { touchGrip, onMenuClick } = renderGripOverMenu();
++
++    touchGrip({ from: 300, to: 312 });
++
++    expect(onMenuClick).not.toHaveBeenCalled();
++  });
++});
+diff --git a/packages/app/src/components/sidebar-resize-handle.tsx b/packages/app/src/components/sidebar-resize-handle.tsx
+index 37eef98..23a90b8 100644
+--- a/packages/app/src/components/sidebar-resize-handle.tsx
++++ b/packages/app/src/components/sidebar-resize-handle.tsx
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
+ import { Pressable, View } from "react-native";
+ import { GestureDetector, type GestureType } from "react-native-gesture-handler";
+ import { StyleSheet } from "react-native-unistyles";
++import { useResizeHandleTapThrough } from "@/components/resize-handle-tap-through";
+ import {
+   resolveSidebarResizeHandleGeometry,
+   type SidebarResizeEdge,
+@@ -87,8 +88,9 @@ function PointerResizeHandle({ edge, gesture, testID }: SidebarResizeHandleProps
+ 
+ function TouchResizeHandle({ edge, gesture, pressed, testID }: SidebarResizeHandleProps) {
+   const geometry = resolveSidebarResizeHandleGeometry(false);
++  const layerRef = useResizeHandleTapThrough();
+   // `box-none` keeps the full-height column out of hit-testing so only the
+-  // grab target steals taps from the rows behind it.
++  // grab target takes taps from the rows behind it. On web it hands them back.
+   const layerStyle = [
+     styles.touchLayer,
+     { width: geometry.width },
+@@ -105,7 +107,7 @@ function TouchResizeHandle({ edge, gesture, pressed, testID }: SidebarResizeHand
+   ];
+ 
+   return (
+-    <View pointerEvents="box-none" style={layerStyle}>
++    <View ref={layerRef} pointerEvents="box-none" style={layerStyle}>
+       <GestureDetector gesture={gesture}>
+         <View
+           testID={testID}
+diff --git a/packages/app/src/components/turn-metrics.tsx b/packages/app/src/components/turn-metrics.tsx
+index ae9a0dd..7101dc1 100644
+--- a/packages/app/src/components/turn-metrics.tsx
++++ b/packages/app/src/components/turn-metrics.tsx
+@@ -25,8 +25,8 @@ const foregroundMutedColorMapping = (theme: Theme) => ({ color: theme.colors.for
+ 
+ /**
+  * The turn footer's stats button: what the provider reported about this turn, in a hover card on
+- * desktop, a tooltip opened by press on wide touch screens, and a sheet on compact screens and
+- * touch-first browsers.
++ * desktop, a tooltip opened by press on wide touch screens, and a sheet on compact screens, in
++ * touch-first browsers and for a finger on a touch laptop.
+  */
+ export const TurnMetricsButton = memo(function TurnMetricsButton({
+   metrics,
+@@ -87,25 +87,33 @@ function TurnMetricsTooltipButton({ metrics }: { metrics: AgentMetric[] }) {
+ 
+ function TurnMetricsHoverCardButton({ metrics }: { metrics: AgentMetric[] }) {
+   const { t } = useTranslation();
++  const [isSheetOpen, setIsSheetOpen] = useState(false);
++  const openSheet = useCallback(() => setIsSheetOpen(true), []);
++  const closeSheet = useCallback(() => setIsSheetOpen(false), []);
+   return (
+-    <HoverCard>
+-      <HoverCardTrigger focusable accessibilityLabel={t("message.actions.turnStats")}>
+-        <View style={styles.trigger} testID="turn-metrics-trigger">
+-          <HoverCardTurnMetricsIcon />
+-        </View>
+-      </HoverCardTrigger>
+-      <HoverCardContent
+-        placement="top"
+-        alignment="start"
+-        offset={8}
+-        role="dialog"
+-        accessibilityLabel={t("message.actions.turnStats")}
+-        testID="turn-metrics-details"
+-        style={styles.popover}
+-      >
+-        <TurnMetricsDetails metrics={metrics} />
+-      </HoverCardContent>
+-    </HoverCard>
++    <>
++      <HoverCard onFingerPress={openSheet}>
++        <HoverCardTrigger focusable accessibilityLabel={t("message.actions.turnStats")}>
++          <View style={styles.trigger} testID="turn-metrics-trigger">
++            <HoverCardTurnMetricsIcon />
++          </View>
++        </HoverCardTrigger>
++        <HoverCardContent
++          placement="top"
++          alignment="start"
++          offset={8}
++          role="dialog"
++          accessibilityLabel={t("message.actions.turnStats")}
++          testID="turn-metrics-details"
++          style={styles.popover}
++        >
++          <TurnMetricsDetails metrics={metrics} />
++        </HoverCardContent>
++      </HoverCard>
++      <DetailsSheet open={isSheetOpen} onClose={closeSheet} title={t("message.actions.turnStats")}>
++        <MetricsList metrics={metrics} />
++      </DetailsSheet>
++    </>
+   );
+ }
+ 
+diff --git a/packages/app/src/components/ui/hover-card.browser.test.tsx b/packages/app/src/components/ui/hover-card.browser.test.tsx
+new file mode 100644
+index 0000000..74cfb29
+--- /dev/null
++++ b/packages/app/src/components/ui/hover-card.browser.test.tsx
+@@ -0,0 +1,75 @@
++import React, { act } from "react";
++import { createPortal } from "react-dom";
++import { createRoot, type Root } from "react-dom/client";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { page } from "vitest/browser";
++import { PortalProvider } from "@gorhom/portal";
++import { FloatingPanelPortalHost } from "@/components/ui/floating-panel-portal";
++import { tapWithFinger } from "@/test/finger-tap";
++import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card";
++
++let root: Root;
++let host: HTMLDivElement;
++
++beforeEach(() => {
++  vi.stubGlobal("React", React);
++  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
++  host = document.createElement("div");
++  document.body.appendChild(host);
++  root = createRoot(host);
++});
++
++afterEach(() => {
++  act(() => root.unmount());
++  host.remove();
++  vi.unstubAllGlobals();
++});
++
++/** A row whose trigger also renders a menu cover outside itself, as a dropdown menu does. */
++function renderRow(): void {
++  act(() =>
++    root.render(
++      <PortalProvider>
++        <HoverCard>
++          <HoverCardTrigger>
++            <button type="button" data-testid="row">
++              Row
++            </button>
++            {createPortal(<div data-testid="menu-cover" />, document.body)}
++          </HoverCardTrigger>
++          <HoverCardContent placement="right">
++            <div data-testid="card">Card</div>
++          </HoverCardContent>
++        </HoverCard>
++        <FloatingPanelPortalHost />
++      </PortalProvider>,
++    ),
++  );
++}
++
++function mouseEnters(testId: string): void {
++  const element = page.getByTestId(testId).element();
++  act(() => {
++    element.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
++  });
++}
++
++// A touch laptop leaves its mouse where it was. A menu the finger opens then appears under it, and
++// the browser reports the mouse entering without it having moved.
++it("stays closed when a menu a finger opened appears under the resting mouse", () => {
++  renderRow();
++  tapWithFinger(page.getByTestId("row").element());
++
++  mouseEnters("menu-cover");
++
++  expect(page.getByTestId("card").elements()).toHaveLength(0);
++});
++
++it("opens for a mouse that reaches the trigger after a finger did", async () => {
++  renderRow();
++  tapWithFinger(page.getByTestId("row").element());
++
++  mouseEnters("row");
++
++  await expect.element(page.getByTestId("card")).toBeInTheDocument();
++});
+diff --git a/packages/app/src/components/ui/hover-card.tsx b/packages/app/src/components/ui/hover-card.tsx
+index db3d91c..9901127 100644
+--- a/packages/app/src/components/ui/hover-card.tsx
++++ b/packages/app/src/components/ui/hover-card.tsx
+@@ -13,7 +13,14 @@ import {
+   type ReactNode,
+   type RefObject,
+ } from "react";
+-import { Dimensions, View, type Role, type StyleProp, type ViewStyle } from "react-native";
++import {
++  Dimensions,
++  View,
++  type PointerEvent,
++  type Role,
++  type StyleProp,
++  type ViewStyle,
++} from "react-native";
+ import { FadeIn, FadeOut } from "react-native-reanimated";
+ import { StyleSheet } from "react-native-unistyles";
+ import { Portal, usePortal } from "@gorhom/portal";
+@@ -24,6 +31,8 @@ import { useFloatingPanelPortalHostName } from "@/components/ui/floating-panel-p
+ import { isWeb } from "@/constants/platform";
+ import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
+ import { computeHoverBridgeRect, type RectLike } from "@/hooks/hover-safe-zone-tracker";
++import { isPressFromTouch } from "@/hooks/touch-input";
++import { isHoverPointer } from "@/components/ui/menu/menu-pointer";
+ import { useHoverSafeZone } from "@/hooks/use-hover-safe-zone";
+ import {
+   computePosition,
+@@ -62,7 +71,8 @@ const HoverCardContext = createContext<HoverCardContextValue | null>(null);
+ /**
+  * A card that opens while the pointer is on its trigger and stays open while the pointer crosses
+  * onto it, so its content can be pressed. Only a mouse-like pointer hovers; on a touch screen the
+- * trigger renders alone and the content never mounts. See docs/hover.md.
++ * trigger renders alone and the content never mounts. A finger on a touch laptop does not open it
++ * either. See docs/hover.md.
+  *
+  * ```tsx
+  * <HoverCard>
+@@ -73,15 +83,22 @@ const HoverCardContext = createContext<HoverCardContextValue | null>(null);
+  */
+ export function HoverCard({
+   disabled = false,
++  onFingerPress,
+   children,
+ }: {
+   /** Closes the card and keeps it closed, e.g. while its trigger is dragged. */
+   disabled?: boolean;
++  /** A finger tapped the trigger. Show what the card holds some other way. */
++  onFingerPress?: () => void;
+   children: ReactNode;
+ }): ReactNode {
+   const { finePointer } = usePointerCapabilities();
+   if (!finePointer) return children;
+-  return <PointerHoverCard disabled={disabled}>{children}</PointerHoverCard>;
++  return (
++    <PointerHoverCard disabled={disabled} onFingerPress={onFingerPress}>
++      {children}
++    </PointerHoverCard>
++  );
+ }
+ 
+ // The focus tracking, keyboard opening, scroll detaching and safe zone below read the DOM, so they
+@@ -89,9 +106,11 @@ export function HoverCard({
+ // closes it with Escape.
+ function PointerHoverCard({
+   disabled,
++  onFingerPress,
+   children,
+ }: {
+   disabled: boolean;
++  onFingerPress: (() => void) | undefined;
+   children: ReactNode;
+ }): ReactElement {
+   const layer = useOverlayLayer("floating");
+@@ -229,7 +248,7 @@ function PointerHoverCard({
+       const target = event.target as Element;
+       keyboardFocusedRef.current = target.matches(":focus-visible");
+       if (trigger.contains(target)) {
+-        openNow();
++        if (!isPressFromTouch()) openNow();
+       } else if ((contentRef.current as unknown as HTMLElement | null)?.contains(target)) {
+         clearGraceTimer();
+       }
+@@ -255,6 +274,11 @@ function PointerHoverCard({
+       )
+         keyPressed(event);
+     };
++    const pressed = () => {
++      if (!onFingerPress || !isPressFromTouch()) return;
++      closeNow();
++      onFingerPress();
++    };
+     // Only a scroll that moves the trigger detaches the card. A streaming chat beside it does not.
+     const scrolled = (event: Event) => {
+       if ((event.target as Node).contains(trigger)) closeWithFade();
+@@ -262,16 +286,28 @@ function PointerHoverCard({
+     document.addEventListener("focusin", focusEntered);
+     document.addEventListener("focusout", focusLeft);
+     trigger.addEventListener("keydown", activateClosedTrigger);
++    trigger.addEventListener("click", pressed);
+     document.addEventListener("scroll", scrolled, true);
+     window.addEventListener("resize", closeWithFade);
+     return () => {
+       document.removeEventListener("focusin", focusEntered);
+       document.removeEventListener("focusout", focusLeft);
+       trigger.removeEventListener("keydown", activateClosedTrigger);
++      trigger.removeEventListener("click", pressed);
+       document.removeEventListener("scroll", scrolled, true);
+       window.removeEventListener("resize", closeWithFade);
+     };
+-  }, [clearGraceTimer, closeWithFade, enabled, isOpen, keyPressed, openNow, scheduleClose]);
++  }, [
++    clearGraceTimer,
++    closeNow,
++    closeWithFade,
++    enabled,
++    isOpen,
++    keyPressed,
++    onFingerPress,
++    openNow,
++    scheduleClose,
++  ]);
+ 
+   // While open, the safe zone covers trigger + content + the bridge between
+   // them. Close only fires when the pointer leaves the safe zone; re-entering
+@@ -356,6 +392,19 @@ export function HoverCardTrigger({
+   accessibilityLabel?: string;
+ }): ReactNode {
+   const ctx = useContext(HoverCardContext);
++  const openNow = ctx?.openNow;
++  const triggerRef = ctx?.triggerRef;
++  const openForHover = useCallback(
++    (event: PointerEvent) => {
++      if (!isHoverPointer(event)) return;
++      // A menu opened by a finger can cover the mouse where it was left. The browser reports the
++      // mouse entering the menu, and React counts a portal as part of whatever rendered it.
++      const trigger = triggerRef?.current as unknown as HTMLElement | null | undefined;
++      if (isPressFromTouch() && !trigger?.contains(event.target as unknown as Node)) return;
++      openNow?.();
++    },
++    [openNow, triggerRef],
++  );
+   if (!ctx) return children;
+   return (
+     <View
+@@ -364,7 +413,7 @@ export function HoverCardTrigger({
+       accessibilityRole={focusable ? "button" : undefined}
+       accessibilityLabel={accessibilityLabel}
+       collapsable={false}
+-      onPointerEnter={ctx.openNow}
++      onPointerEnter={openForHover}
+       onPointerLeave={ctx.scheduleClose}
+     >
+       {children}
+diff --git a/packages/app/src/components/ui/tooltip.test.tsx b/packages/app/src/components/ui/tooltip.test.tsx
+index 6482b09..89e8c4f 100644
+--- a/packages/app/src/components/ui/tooltip.test.tsx
++++ b/packages/app/src/components/ui/tooltip.test.tsx
+@@ -6,6 +6,19 @@ import { Pressable, Text } from "react-native";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { Tooltip, TooltipTrigger } from "./tooltip";
+ 
++const pointer = vi.hoisted(() => ({ finePointer: true, touchPress: false }));
++
++vi.mock("@/hooks/pointer-capabilities", () => ({
++  usePointerCapabilities: () => ({
++    finePointer: pointer.finePointer,
++    touchScreen: !pointer.finePointer,
++  }),
++}));
++
++vi.mock("@/hooks/touch-input", () => ({
++  isPressFromTouch: () => pointer.touchPress,
++}));
++
+ vi.mock("@/constants/platform", () => ({
+   isWeb: true,
+   isNative: false,
+@@ -41,6 +54,8 @@ let root: Root | null = null;
+ let container: HTMLElement | null = null;
+ 
+ beforeEach(() => {
++  pointer.finePointer = true;
++  pointer.touchPress = false;
+   const dom = new JSDOM("<!doctype html><html><body></body></html>");
+   vi.stubGlobal("React", React);
+   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+@@ -114,3 +129,87 @@ describe("TooltipTrigger", () => {
+     expect(onPress).toHaveBeenCalledTimes(1);
+   });
+ });
++
++describe("Tooltip on a wide layout", () => {
++  function renderTip(onOpenChange: (open: boolean) => void): void {
++    act(() => {
++      root?.render(
++        <Tooltip enabledOnMobile onOpenChange={onOpenChange}>
++          <TooltipTrigger asChild>
++            <Pressable testID="trigger">
++              <Text>About</Text>
++            </Pressable>
++          </TooltipTrigger>
++        </Tooltip>,
++      );
++    });
++  }
++
++  it("opens on press when there is no mouse to hover with", () => {
++    pointer.finePointer = false;
++    const onOpenChange = vi.fn();
++
++    renderTip(onOpenChange);
++    pressTrigger();
++
++    expect(onOpenChange).toHaveBeenLastCalledWith(true);
++  });
++
++  it("leaves opening to hover when a mouse drives it", () => {
++    const onOpenChange = vi.fn();
++
++    renderTip(onOpenChange);
++    pressTrigger();
++
++    expect(onOpenChange).not.toHaveBeenCalledWith(true);
++  });
++
++  // A touch laptop reports a mouse, and a tap also sends the hover events of one.
++  it("opens on a finger press although a mouse is the primary pointer", () => {
++    pointer.touchPress = true;
++    const onOpenChange = vi.fn();
++
++    renderTip(onOpenChange);
++    pressTrigger();
++
++    expect(onOpenChange).toHaveBeenLastCalledWith(true);
++  });
++});
++
++describe("Tooltip that only hover shows", () => {
++  function hoverTrigger(onOpenChange: (open: boolean) => void): void {
++    act(() => {
++      root?.render(
++        <Tooltip onOpenChange={onOpenChange}>
++          <TooltipTrigger asChild>
++            <Pressable testID="trigger">
++              <Text>Send</Text>
++            </Pressable>
++          </TooltipTrigger>
++        </Tooltip>,
++      );
++    });
++    const trigger = container?.querySelector('[data-testid="trigger"]');
++    act(() => {
++      trigger?.dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }));
++    });
++    pressTrigger();
++  }
++
++  it("opens for the mouse", () => {
++    const onOpenChange = vi.fn();
++
++    hoverTrigger(onOpenChange);
++
++    expect(onOpenChange).toHaveBeenCalledWith(true);
++  });
++
++  it("stays closed when a finger taps its trigger", () => {
++    pointer.touchPress = true;
++    const onOpenChange = vi.fn();
++
++    hoverTrigger(onOpenChange);
++
++    expect(onOpenChange).not.toHaveBeenCalledWith(true);
++  });
++});
+diff --git a/packages/app/src/components/ui/tooltip.tsx b/packages/app/src/components/ui/tooltip.tsx
+index a9319e8..8045ca9 100644
+--- a/packages/app/src/components/ui/tooltip.tsx
++++ b/packages/app/src/components/ui/tooltip.tsx
+@@ -26,6 +26,7 @@ import {
+ } from "react-native";
+ import { FadeIn, FadeOut } from "react-native-reanimated";
+ import { StyleSheet } from "react-native-unistyles";
++import { useIsCompactFormFactor } from "@/constants/layout";
+ import { FloatingSurface } from "@/components/ui/floating";
+ import { useRetainedPanelActive } from "@/components/retained-panel";
+ import {
+@@ -33,8 +34,9 @@ import {
+   useFloatingPanelPortalHostName,
+ } from "@/components/ui/floating-panel-portal";
+ import { isWeb } from "@/constants/platform";
+-import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
++import { resolveRevealsWithoutHover } from "@/hooks/hover-reveal";
+ import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
++import { isPressFromTouch } from "@/hooks/touch-input";
+ import { getOverlayRoot, OVERLAY_Z } from "@/lib/overlay-root";
+ import { holdSurfaceEdge, surfaceFrameStyles, type SurfacePosition } from "./anchor";
+ 
+@@ -60,6 +62,7 @@ interface TooltipContextValue {
+   openOnPress: boolean;
+   /** A mouse-like pointer drives the UI, so entering and leaving the trigger opens and closes it. */
+   opensOnHover: boolean;
++  enabledOnMobile: boolean;
+   delayDuration: number;
+ }
+ 
+@@ -102,6 +105,12 @@ function containsKeyboardFocus(element: HTMLElement): boolean {
+   return focused !== null && focused.matches(":focus-visible") && element.contains(focused);
+ }
+ 
++// A finger's pointerenter arrives before its pointerdown, so only the event says what it is.
++function isTouchEvent(event: unknown): boolean {
++  const native = (event as { nativeEvent?: { pointerType?: string } } | undefined)?.nativeEvent;
++  return native?.pointerType === "touch";
++}
++
+ function isCallable(fn: unknown): fn is (...args: unknown[]) => void {
+   return typeof fn === "function";
+ }
+@@ -272,11 +281,14 @@ export function Tooltip({
+   });
+ 
+   const active = useRetainedPanelActive();
+-  // Where nothing hovers, a press opens the tooltip instead.
+-  const opensOnPress = useRevealsWithoutHover();
++  // Where nothing hovers, a press opens the tooltip instead. A finger on a touch laptop is no
++  // reason to switch modes: its press opens the tooltip below, and the mouse still hovers.
++  const pointer = usePointerCapabilities();
++  const isCompact = useIsCompactFormFactor();
++  const opensOnPress = resolveRevealsWithoutHover(pointer, isCompact);
+   // A touch fires compatibility mouse events around its tap, which would close the tooltip the tap
+   // just opened.
+-  const { finePointer: opensOnHover } = usePointerCapabilities();
++  const opensOnHover = pointer.finePointer;
+   const enabled = active && (opensOnPress ? enabledOnMobile : enabledOnDesktop);
+ 
+   // Remove the portal in the inactive commit, before the retained chat freezes.
+@@ -327,6 +339,7 @@ export function Tooltip({
+       enabled,
+       openOnPress: opensOnPress,
+       opensOnHover,
++      enabledOnMobile,
+       delayDuration,
+     }),
+     [
+@@ -337,6 +350,7 @@ export function Tooltip({
+       enabled,
+       opensOnPress,
+       opensOnHover,
++      enabledOnMobile,
+       delayDuration,
+     ],
+   );
+@@ -406,9 +420,12 @@ export function TooltipTrigger({
+   const handleHoverIn = useCallback(
+     (e?: unknown) => {
+       if (isCallable(onHoverIn)) onHoverIn(e);
+-      if (ctx.opensOnHover) scheduleOpen();
++      if (!ctx.opensOnHover) return;
++      // On a touch laptop a tap also sends a mouse's hover events. The press decides there.
++      if (!ctx.openOnPress && (isPressFromTouch() || isTouchEvent(e))) return;
++      scheduleOpen();
+     },
+-    [ctx.opensOnHover, onHoverIn, scheduleOpen],
++    [ctx.opensOnHover, ctx.openOnPress, onHoverIn, scheduleOpen],
+   );
+ 
+   const handleHoverOut = useCallback(
+@@ -450,7 +467,7 @@ export function TooltipTrigger({
+       if (!ctx.enabled || disabled) {
+         return;
+       }
+-      if (ctx.openOnPress) {
++      if (ctx.openOnPress || (ctx.enabledOnMobile && isPressFromTouch())) {
+         clearOpenTimer();
+         ctx.setOpen(true);
+         return;
+diff --git a/packages/app/src/hooks/hover-reveal.ts b/packages/app/src/hooks/hover-reveal.ts
+index 8c1bd8f..78d2b2b 100644
+--- a/packages/app/src/hooks/hover-reveal.ts
++++ b/packages/app/src/hooks/hover-reveal.ts
+@@ -1,19 +1,26 @@
+ import { useIsCompactFormFactor } from "@/constants/layout";
+ import { usePointerCapabilities, type PointerCapabilities } from "@/hooks/pointer-capabilities";
++import { useTouchInUse } from "@/hooks/touch-input";
+ 
+ /**
+  * Whether controls a hover would reveal stay visible instead: the pointer
+- * cannot hover (a touch screen), or the compact layout shows them anyway.
++ * cannot hover (a touch screen), the compact layout shows them anyway, or a
++ * finger is what uses a touch laptop that also has a mouse.
+  * Ask this rather than `isNative`: a touch-first browser such as iPad Safari
+  * is web yet cannot hover.
+  */
+ export function resolveRevealsWithoutHover(
+   pointer: PointerCapabilities,
+   isCompact: boolean,
++  touchInUse = false,
+ ): boolean {
+-  return !pointer.finePointer || isCompact;
++  return !pointer.finePointer || isCompact || touchInUse;
+ }
+ 
+ export function useRevealsWithoutHover(): boolean {
+-  return resolveRevealsWithoutHover(usePointerCapabilities(), useIsCompactFormFactor());
++  return resolveRevealsWithoutHover(
++    usePointerCapabilities(),
++    useIsCompactFormFactor(),
++    useTouchInUse(),
++  );
+ }
+diff --git a/packages/app/src/hooks/touch-input.test.ts b/packages/app/src/hooks/touch-input.test.ts
+new file mode 100644
+index 0000000..f47968d
+--- /dev/null
++++ b/packages/app/src/hooks/touch-input.test.ts
+@@ -0,0 +1,125 @@
++import { describe, expect, it, vi } from "vitest";
++import { createTouchInputSource } from "./touch-input";
++
++function createHarness() {
++  const target = new EventTarget();
++  const deferred: (() => void)[] = [];
++  const source = createTouchInputSource(target, (task) => deferred.push(task));
++  const changed = vi.fn();
++  source.subscribe(changed);
++
++  const send = (type: string, pointerType?: string) => {
++    target.dispatchEvent(Object.assign(new Event(type), { pointerType }));
++  };
++  const runDeferred = () => deferred.splice(0).forEach((task) => task());
++  const tap = () => {
++    send("pointerdown", "touch");
++    send("click", "touch");
++    runDeferred();
++  };
++  return { source, changed, send, runDeferred, tap };
++}
++
++describe("touch input", () => {
++  it("knows a finger is pressing before anything under it reacts", () => {
++    const { source, send } = createHarness();
++
++    send("pointerdown", "touch");
++
++    expect(source.isPressFromTouch()).toBe(true);
++  });
++
++  // Controls that appeared on the way down would be hit by the same tap.
++  it("changes the layout only after the tap has been delivered", () => {
++    const { source, changed, send, runDeferred } = createHarness();
++
++    send("pointerdown", "touch");
++    send("pointerup", "touch");
++    expect(source.getSnapshot()).toBe(false);
++
++    send("click", "touch");
++    expect(source.getSnapshot()).toBe(false);
++
++    runDeferred();
++    expect(source.getSnapshot()).toBe(true);
++    expect(changed).toHaveBeenCalledTimes(1);
++  });
++
++  it.each(["pointercancel", "contextmenu"])(
++    "follows a finger whose gesture ends in %s",
++    (ending) => {
++      const { source, send, runDeferred } = createHarness();
++
++      send("pointerdown", "touch");
++      send(ending);
++      runDeferred();
++
++      expect(source.getSnapshot()).toBe(true);
++    },
++  );
++
++  it("returns to the mouse as soon as it moves", () => {
++    const { source, changed, send, tap } = createHarness();
++    tap();
++
++    send("pointermove", "mouse");
++
++    expect(source.getSnapshot()).toBe(false);
++    expect(source.isPressFromTouch()).toBe(false);
++    expect(changed).toHaveBeenCalledTimes(2);
++  });
++
++  // A control under a still cursor must not vanish between the press and the release.
++  it("keeps the layout when the mouse presses without moving", () => {
++    const { source, send, tap } = createHarness();
++    tap();
++
++    send("pointerdown", "mouse");
++
++    expect(source.getSnapshot()).toBe(true);
++    expect(source.isPressFromTouch()).toBe(false);
++  });
++
++  it("does not take the keyboard for a finger, or hide controls from it", () => {
++    const { source, send, tap } = createHarness();
++    tap();
++
++    send("keydown");
++    send("click");
++
++    expect(source.isPressFromTouch()).toBe(false);
++    expect(source.getSnapshot()).toBe(true);
++  });
++
++  it("ignores a moving finger and mouse clicks", () => {
++    const { source, changed, send, runDeferred } = createHarness();
++
++    send("pointermove", "touch");
++    send("pointerdown", "mouse");
++    send("click", "mouse");
++    send("contextmenu");
++    runDeferred();
++
++    expect(source.getSnapshot()).toBe(false);
++    expect(changed).not.toHaveBeenCalled();
++  });
++
++  it("stays with the mouse if it moved before a tap settled", () => {
++    const { source, send, runDeferred } = createHarness();
++
++    send("pointerdown", "touch");
++    send("click", "touch");
++    send("pointermove", "mouse");
++    runDeferred();
++
++    expect(source.getSnapshot()).toBe(false);
++  });
++
++  it("reports no touch where there is no window", () => {
++    const source = createTouchInputSource(null);
++
++    expect(source.getSnapshot()).toBe(false);
++    expect(source.isPressFromTouch()).toBe(false);
++    source.subscribe(() => {})();
++  });
++});
+diff --git a/packages/app/src/hooks/touch-input.ts b/packages/app/src/hooks/touch-input.ts
+new file mode 100644
+index 0000000..dc7d168
+--- /dev/null
++++ b/packages/app/src/hooks/touch-input.ts
+@@ -0,0 +1,80 @@
++import { useSyncExternalStore } from "react";
++import { isWeb } from "@/constants/platform";
++
++// A laptop with a touch screen reports a mouse as its primary pointer and no coarse pointer at
++// all, so media queries cannot tell that a finger is on it. Pointer events can. A pen counts as
++// a finger: neither stays over a control once it lifts.
++
++export interface TouchInputSource {
++  /** The press being handled came from a finger. Current before the element under it reacts. */
++  isPressFromTouch: () => boolean;
++  /** A finger used the UI after the mouse last moved. Changes only once a tap has landed. */
++  getSnapshot: () => boolean;
++  subscribe: (onChange: () => void) => () => void;
++}
++
++export function createTouchInputSource(
++  target: EventTarget | null,
++  defer: (task: () => void) => void = (task) => setTimeout(task, 0),
++): TouchInputSource {
++  let pressFromTouch = false;
++  let touchInUse = false;
++  const listeners = new Set<() => void>();
++
++  const publish = (next: boolean) => {
++    if (touchInUse === next) return;
++    touchInUse = next;
++    for (const listener of listeners) listener();
++  };
++  const isMouse = (event: Event) => (event as PointerEvent).pointerType === "mouse";
++
++  const handlePointerDown = (event: Event) => {
++    pressFromTouch = !isMouse(event);
++  };
++  const handlePointerMove = (event: Event) => {
++    if (!isMouse(event)) return;
++    pressFromTouch = false;
++    publish(false);
++  };
++  const handleKeyDown = () => {
++    pressFromTouch = false;
++  };
++  // A tap, a long press or a pan has reached its element. Controls that appeared any sooner would
++  // be under the finger and take the tap meant for something else.
++  const handleGestureEnd = () => {
++    if (pressFromTouch) defer(() => publish(pressFromTouch));
++  };
++
++  const capture = { capture: true, passive: true };
++  target?.addEventListener("pointerdown", handlePointerDown, capture);
++  target?.addEventListener("pointermove", handlePointerMove, capture);
++  target?.addEventListener("keydown", handleKeyDown, capture);
++  target?.addEventListener("click", handleGestureEnd, capture);
++  target?.addEventListener("contextmenu", handleGestureEnd, capture);
++  target?.addEventListener("pointercancel", handleGestureEnd, capture);
++
++  return {
++    isPressFromTouch: () => pressFromTouch,
++    getSnapshot: () => touchInUse,
++    subscribe(onChange) {
++      listeners.add(onChange);
++      return () => listeners.delete(onChange);
++    },
++  };
++}
++
++const source = createTouchInputSource(
++  isWeb && typeof window !== "undefined" && typeof window.addEventListener === "function"
++    ? window
++    : null,
++);
++const getServerSnapshot = () => false;
++
++export function useTouchInUse(): boolean {
++  return useSyncExternalStore(source.subscribe, source.getSnapshot, getServerSnapshot);
++}
++
++/** True while handling a press that came from a finger, read at call time. */
++export function isPressFromTouch(): boolean {
++  return source.isPressFromTouch();
++}
+diff --git a/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx b/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
+index 35dec4f..eba095e 100644
+--- a/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
++++ b/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
+@@ -123,6 +123,11 @@ const TAB_RAIL_GLYPH_SIZE = paneContentToolbarIconSize(false);
+ const TAB_MIN_WIDTH = 64;
+ const TAB_MAX_WIDTH = 160;
+ const TAB_CLOSE_BUTTON_RESERVED_WIDTH = 0;
++// With no hover the close button never leaves the chip. It takes a 28pt target, the smallest a
++// finger should get, and the chip grows by what its padding does not already cover so the button
++// never sits on the label.
++const TAB_PINNED_CLOSE_SIZE = 28;
++const TAB_PINNED_CLOSE_RESERVED_WIDTH = TAB_PINNED_CLOSE_SIZE - TAB_CHIP_HORIZONTAL_PADDING;
+ const TAB_LABEL_LAYOUT_ALLOWANCE = 4;
+ const AGENT_TOOLTIP_TITLE_MAX_LENGTH = 80;
+ 
+@@ -793,7 +798,8 @@ function TabChip({
+   const middleClickRef = useMiddleClickClose(
+     useCallback(() => void onCloseTab(tab.tabId), [onCloseTab, tab.tabId]),
+   );
+-  const revealsWithoutHover = useRevealsWithoutHover();
++  const alwaysShowClose = useRevealsWithoutHover();
++  const isClosePinned = showCloseButton && alwaysShowClose;
+   const [hovered, setHovered] = useState(false);
+   // An active tab in a pane that does not have focus stays legible but quiet: it keeps the fill of
+   // a hovered chip and the muted label, so only one chip in the window reads as the live one.
+@@ -806,7 +812,7 @@ function TabChip({
+     isActiveFocused,
+     isFilled,
+   });
+-  const showCloseControl = showCloseButton && (isHovered || revealsWithoutHover || isClosingTab);
++  const showCloseControl = showCloseButton && (isHovered || alwaysShowClose || isClosingTab);
+   const closeButtonDragBlockers = isWeb
+     ? ({
+         onPointerDown: (event: { stopPropagation?: () => void }) => {
+@@ -828,8 +834,9 @@ function TabChip({
+         width: resolvedTabWidth,
+         maxWidth: resolvedTabWidth,
+       },
++      isClosePinned && styles.tabWithPinnedClose,
+     ],
+-    [chipBackdrop, isDragging, isFilled, resolvedTabWidth],
++    [chipBackdrop, isClosePinned, isDragging, isFilled, resolvedTabWidth],
+   );
+ 
+   const handleTabPointerEnter = useCallback(() => {
+@@ -888,6 +895,10 @@ function TabChip({
+   );
+ 
+   const tabAccessibilityState = useMemo(() => ({ selected: isActive }), [isActive]);
++  const closeButtonStyle = useMemo(
++    () => [styles.tabCloseButton, isClosePinned && styles.tabCloseButtonPinned],
++    [isClosePinned],
++  );
+   const testIdentity =
+     tab.target.kind === "new_tab" ? tab.tabId : buildDeterministicWorkspaceTabId(tab.target);
+   const tabLabelSkeletonStyle = styles.tabLabelSkeleton;
+@@ -956,7 +967,7 @@ function TabChip({
+               showCloseControl ? styles.tabTrailingOverlayShown : styles.tabTrailingOverlayHidden,
+             ]}
+           >
+-            <TrailingActionScrim backdrop={chipBackdrop} />
++            {isClosePinned ? null : <TrailingActionScrim backdrop={chipBackdrop} />}
+             <Pressable
+               {...(closeButtonDragBlockers as object | undefined)}
+               testID={closeButtonTestId}
+@@ -967,7 +978,7 @@ function TabChip({
+               onHoverIn={handleCloseButtonHoverIn}
+               onHoverOut={handleCloseButtonHoverOut}
+               onPress={handleCloseButtonPress}
+-              style={styles.tabCloseButton}
++              style={closeButtonStyle}
+             >
+               {({ hovered: closeHovered, pressed }) => {
+                 const highlighted = closeHovered || pressed;
+@@ -1088,6 +1099,18 @@ export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
+   );
+ }
+ 
++/** The room each chip keeps for a close button that never leaves it. */
++function usePinnedCloseReservedWidth(
++  tabs: ResolvedWorkspaceDesktopTabRowItem[],
++  isCompact: boolean,
++): number {
++  const alwaysShowClose = useRevealsWithoutHover();
++  // A row of panels that cannot close, such as the explorer's, keeps its natural widths.
++  const reserves =
++    alwaysShowClose && !isCompact && tabs.some((tab) => tab.presentation.showCloseButton);
++  return reserves ? TAB_PINNED_CLOSE_RESERVED_WIDTH : TAB_CLOSE_BUTTON_RESERVED_WIDTH;
++}
++
+ function ResolvedWorkspaceDesktopTabsRow({
+   host = "main",
+   launchPurpose = "primary",
+@@ -1145,6 +1168,7 @@ function ResolvedWorkspaceDesktopTabsRow({
+     updateMeasuredWidth(setExitFocusModeWidth, event);
+   }, []);
+ 
++  const closeReservedWidth = usePinnedCloseReservedWidth(tabs, isCompact);
+   const layoutMetrics = useMemo(
+     () => ({
+       rowHorizontalInset: 0,
+@@ -1157,14 +1181,20 @@ function ResolvedWorkspaceDesktopTabsRow({
+       ),
+       rowPaddingHorizontal: TAB_ROW_PADDING_HORIZONTAL,
+       tabGap: TAB_CHIP_GAP,
+-      minTabWidth: TAB_MIN_WIDTH,
+-      maxTabWidth: TAB_MAX_WIDTH,
++      minTabWidth: TAB_MIN_WIDTH + closeReservedWidth,
++      maxTabWidth: TAB_MAX_WIDTH + closeReservedWidth,
+       tabIconWidth: TAB_ICON_WIDTH,
+       tabContentGap: TAB_CONTENT_GAP,
+       tabHorizontalPadding: TAB_CHIP_HORIZONTAL_PADDING,
+-      closeButtonWidth: TAB_CLOSE_BUTTON_RESERVED_WIDTH,
++      closeButtonWidth: closeReservedWidth,
+     }),
+-    [exitFocusModeWidth, focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions],
++    [
++      closeReservedWidth,
++      exitFocusModeWidth,
++      focusModeEnabled,
++      showPaneMaximizeAction,
++      showPaneSplitActions,
++    ],
+   );
+ 
+   const panePanelKinds = useMemo(() => tabs.map(({ tab }) => tab.kind), [tabs]);
+@@ -1816,6 +1846,14 @@ const styles = StyleSheet.create((theme) => ({
+     justifyContent: "center",
+     zIndex: 1,
+   },
++  tabWithPinnedClose: {
++    paddingRight: TAB_CHIP_HORIZONTAL_PADDING + TAB_PINNED_CLOSE_RESERVED_WIDTH,
++  },
++  tabCloseButtonPinned: {
++    right: 0,
++    width: TAB_PINNED_CLOSE_SIZE,
++    height: TAB_PINNED_CLOSE_SIZE,
++  },
+   tabModifiedDot: {
+     width: TAB_MODIFIED_DOT_SIZE,
+     height: TAB_MODIFIED_DOT_SIZE,
+diff --git a/packages/app/src/test/finger-tap.ts b/packages/app/src/test/finger-tap.ts
+new file mode 100644
+index 0000000..7ba27d4
+--- /dev/null
++++ b/packages/app/src/test/finger-tap.ts
+@@ -0,0 +1,18 @@
++import { act } from "react";
++
++/** The events a browser sends for one finger tap, in its order. */
++export function tapWithFinger(element: Element): void {
++  const finger = { bubbles: true, pointerType: "touch", isPrimary: true };
++  const compat = { bubbles: true, cancelable: true };
++  act(() => {
++    element.dispatchEvent(new PointerEvent("pointerover", finger));
++    element.dispatchEvent(new PointerEvent("pointerdown", finger));
++    element.dispatchEvent(new PointerEvent("pointerup", finger));
++    element.dispatchEvent(new PointerEvent("pointerout", finger));
++    element.dispatchEvent(new MouseEvent("mouseover", compat));
++    element.dispatchEvent(new MouseEvent("mousedown", compat));
++    element.closest<HTMLElement>("[tabindex]")?.focus();
++    element.dispatchEvent(new MouseEvent("mouseup", compat));
++    element.dispatchEvent(new MouseEvent("click", compat));
++  });
++}
