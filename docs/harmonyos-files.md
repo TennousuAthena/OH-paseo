@@ -1,6 +1,6 @@
 # HarmonyOS 的文件预览与下载
 
-PDF 在文件面板里直接显示。PDF、Office 和音视频可以用系统的 Preview Kit 预览。下载的文件保存到“文件管理 › 下载 › Paseo”。原生部分在 `platform/harmonyos/entry/src/main/ets/files/HarmonyDownloads.ets`，网页部分在 `web/patches/0.20.3/0016-harmonyos-files.patch`，适用于原版 `0.20.3`。
+PDF 在文件面板里直接显示。PDF、Office 和音视频可以用系统的 Preview Kit 预览。下载的文件保存到“文件管理 › 下载 › Paseo”。原生部分在 `platform/harmonyos/entry/src/main/ets/files/HarmonyDownloads.ets`，网页部分在 `web/patches/0.21.5/0016-harmonyos-files.patch`，适用于原版 `0.21.5`。
 
 ## 系统预览接口
 

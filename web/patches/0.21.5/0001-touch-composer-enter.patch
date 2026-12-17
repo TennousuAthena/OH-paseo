@@ -1,0 +1,81 @@
+diff --git a/packages/app/src/composer/input/enter-submit.browser.test.tsx b/packages/app/src/composer/input/enter-submit.browser.test.tsx
+index e9745d1..5698b55 100644
+--- a/packages/app/src/composer/input/enter-submit.browser.test.tsx
++++ b/packages/app/src/composer/input/enter-submit.browser.test.tsx
+@@ -167,6 +167,28 @@ describe("MessageInput Enter-to-send across compact and desktop/touch capabiliti
+     expect(submitted).toEqual([]);
+   });
+ 
++  it("inserts newline on Enter without submitting on a wide touch tablet after a modifier key", async () => {
++    await page.viewport(1280, 800);
++    await expect.poll(() => Dimensions.get("window").width).toBe(1280);
++
++    const submitted: MessagePayload[] = [];
++    renderComposer({
++      pointer: COARSE_POINTER_SOURCE,
++      hardwareKeyboard: createHardwareKeyboardPresence({
++        read: () => true,
++        watch: () => () => {},
++      }),
++      onSubmit: (payload) => submitted.push(payload),
++    });
++
++    const textbox = page.getByRole("textbox", { name: "Message agent..." });
++    await textbox.click();
++    await userEvent.type(textbox, "touch draft");
++    await userEvent.keyboard("{Enter}");
++    await expect.element(textbox).toHaveValue("touch draft\n");
++    expect(submitted).toEqual([]);
++  });
++
+   // Keep this last: getIsElectron() latches true once window.paseoDesktop is observed.
+   it("submits on Enter in a narrow Electron window even when pointer/hardware presence reports coarse", async () => {
+     window.paseoDesktop = { platform: "linux" };
+diff --git a/packages/app/src/composer/input/input.tsx b/packages/app/src/composer/input/input.tsx
+index 2002614..525aef4 100644
+--- a/packages/app/src/composer/input/input.tsx
++++ b/packages/app/src/composer/input/input.tsx
+@@ -63,7 +63,7 @@ import Plus from "lucide-react-native/icons/plus";
+ import Square from "lucide-react-native/icons/square";
+ import * as Haptics from "expo-haptics";
+ import { useDictation } from "@/hooks/use-dictation";
+-import { hasFinePointer } from "@/hooks/pointer-capabilities";
++import { hasFinePointer, usePointerCapabilities } from "@/hooks/pointer-capabilities";
+ import { DictationOverlay } from "@/components/dictation-controls";
+ import { RealtimeVoiceOverlay } from "@/components/realtime-voice-overlay";
+ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+@@ -1389,6 +1389,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+     const mode = resolveComposerInputMode(inputMode);
+     const { t } = useTranslation();
+     const isCompact = useIsCompactFormFactor();
++    const { finePointer: hasFineSubmitPointer } = usePointerCapabilities();
+     const { height: windowHeight } = useWindowDimensions();
+     const editingSession = useComposerEditingSession(inputMode, props.editingSession);
+     const isFullscreen = useComposerFullscreen(editingSession);
+@@ -1927,7 +1928,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+     const shouldHandleKeyPress = supportsConfigurableComposerSendKeys;
+     const shouldSubmitOnEnter = resolveShouldSubmitOnEnter({
+       supportsConfigurableComposerSendKeys,
+-      hasHardwareKeyboard,
++      // ArkWeb can remember a modifier key after a tablet returns to its soft keyboard.
++      hasHardwareKeyboard: hasHardwareKeyboard && (!isWeb || hasFineSubmitPointer),
+       isElectron: getIsElectron(),
+     });
+     const composerSubmitBehavior = resolveComposerSubmitBehavior(
+@@ -2194,7 +2196,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+           submitLabel={submitLabel}
+           submitButtonTestID={submitButtonTestID}
+           glyph={toolbarGlyph}
+-          sendKeys={resolveSendKeys(sendShortcut)}
++          sendKeys={shouldSubmitOnEnter ? resolveSendKeys(sendShortcut) : null}
+           sendTooltipLabel={sendTooltipLabel}
+         />
+       ),
+@@ -2217,6 +2219,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+         toolbarGlyph,
+         sendShortcut,
+         sendTooltipLabel,
++        shouldSubmitOnEnter,
+       ],
+     );
+     const textSurface = useMemo(

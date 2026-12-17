@@ -1,10 +1,10 @@
 # OH-Paseo
 
-将 Paseo 适配到 HarmonyOS PC、平板和手机，采用 **远程 Paseo daemon + HarmonyOS ArkWeb 客户端**。同一功能源码维护两种品牌：默认 `paseo` 为原名称移植版，`yunzhi` 为独立商店版 **云智工坊**。两版应用身份和本地数据分开，原版保留现有签名升级链，详见 [品牌规则](docs/branding.md)。
+将 Paseo 适配到 HarmonyOS PC、平板和手机，采用 **远程 Paseo daemon + HarmonyOS ArkWeb 客户端**。同一功能源码维护两种品牌：默认 `paseo` 为原名称移植版，`yunzhi` 为独立商店版 **云智工坊**。两版应用身份和本地数据分开，公开版和上架版分别管理签名，详见 [品牌规则](docs/branding.md)。
 
 当前阶段：**持续开发中**。MateBook Pro、MatePad Pro 和 Mate 80 Pro Max 的远程开发核心流程已于 2026-10-22 完成一轮真机验证。平板软键盘换行误发送、摄像头旁白边，以及手机安装和旋转问题已修复；界面和产品功能仍在迭代，尚未完成整体验收。代理、终端和项目文件运行在 Mac，鸿蒙设备运行客户端。
 
-原名称移植版（`moe.kiwi.ohpaseo`）的目标版本是 [Paseo v0.20.3](https://github.com/getpaseo/paseo/releases/tag/v0.20.3)，固定提交 `8fab148489763598fcc7fbf32ec7c0b035861592`，鸿蒙版本码为 `1000017`。云智工坊停在 `0.16.2 / 1000012`，开发和上架[无限期搁置](docs/appgallery.md)。已完成的两版真机验收见 [0.16.2 记录](docs/paseo-0.16-validation.md)。
+原名称移植版（`moe.kiwi.ohpaseo`）的目标版本是 [Paseo v0.21.5](https://github.com/getpaseo/paseo/releases/tag/v0.21.5)，固定提交 `64cadf189b75995e11d61016ea9b2ec940967a97`，鸿蒙版本码为 `1000018`。云智工坊停在 `0.16.2 / 1000012`，开发和上架[无限期搁置](docs/appgallery.md)。已完成的两版真机验收见 [0.16.2 记录](docs/paseo-0.16-validation.md)。
 
 - [路线决策 ADR 001](docs/adr-001-remote-arkweb-client.md)
 - [交接状态](docs/handoff.md)
@@ -41,18 +41,18 @@ certs/               本地签名材料（不入库）
 ```sh
 mkdir -p upstream
 git clone https://github.com/getpaseo/paseo.git upstream/paseo
-git -C upstream/paseo fetch https://github.com/getpaseo/paseo.git refs/tags/v0.20.3:refs/tags/v0.20.3
+git -C upstream/paseo fetch https://github.com/getpaseo/paseo.git refs/tags/v0.21.5:refs/tags/v0.21.5
 bash scripts/prepare-paseo-snapshot.sh paseo
-npm --prefix runtime/verified-paseo-0.20.3 ci
+npm --prefix runtime/verified-paseo-0.21.5 ci
 test -f platform/harmonyos/build-profile.json5 || cp platform/harmonyos/build-profile.example.json5 platform/harmonyos/build-profile.json5
 ```
 
-已有 `upstream/paseo` 时跳过克隆，直接获取标签。原版使用 `runtime/verified-paseo-0.20.3`；云智工坊仍从 `runtime/verified-paseo` 构建。首次构建工坊时，用相同方式获取 `v0.16.2`，执行 `bash scripts/prepare-paseo-snapshot.sh yunzhi` 和 `npm --prefix runtime/verified-paseo ci`。每个快照的 `npm ci` 按自己的锁文件安装依赖，并执行上游的安装后补丁。
+已有 `upstream/paseo` 时跳过克隆，直接获取标签。原版使用 `runtime/verified-paseo-0.21.5`；云智工坊仍从 `runtime/verified-paseo` 构建。首次构建工坊时，用相同方式获取 `v0.16.2`，执行 `bash scripts/prepare-paseo-snapshot.sh yunzhi` 和 `npm --prefix runtime/verified-paseo ci`。每个快照的 `npm ci` 按自己的锁文件安装依赖，并执行上游的安装后补丁。
 
 ```sh
 bash scripts/build-hap.sh debug
 bash scripts/build-hap.sh release
-HDC_TARGET=平板调试地址 HDC_EXPECTED_MODEL=WEB-W00 bash scripts/matebook-device.sh install artifacts/OH-Paseo-0.20.3-universal-debug.hap
+HDC_TARGET=平板调试地址 HDC_EXPECTED_MODEL=WEB-W00 bash scripts/matebook-device.sh install artifacts/OH-Paseo-0.21.5-universal-debug.hap
 HDC_TARGET=平板调试地址 HDC_EXPECTED_MODEL=WEB-W00 bash scripts/matebook-device.sh launch
 ```
 
@@ -69,13 +69,32 @@ OHPASEO_PACKAGE_FORMAT=app bash scripts/build-hap.sh release universal unsigned 
 
 对应输出名以 `Yunzhi-Workshop-` 开头，HAP 用于包内容检查，APP 为市场分发格式。本机已为 `moe.kiwi.yunzhiworkshop` 签发独立发布证书和 release Profile，0.15.4 的正式签名 APP 已通过包与 Profile 验签并作为 `0.15.4 / 1000010` 软件包保存到 AGC 版本草稿。配置使用本机 `certs/build-profile.yunzhi.json` 或 `OHPASEO_BUILD_PROFILE` 指定文件，不能用旧 Paseo 或调试 Profile 替代该包名的 release Profile。私钥和口令不在仓库中；不要复用或上传本机签名材料。
 
-上传 GitHub Release 时使用未签名产物：
+### 鸿蒙公开发布
+
+0.21.5 分两次发布。先只上传未签名的通用 release HAP，将 SHA-256 写入发布说明。鸿蒙电脑 APP 的签名方案确认后，再按下方流程校验两个包，向同一个 Release 补传 APP 并更新摘要。
+
+OH-Paseo 的 GitHub Release 只上传以下两个附件。两个包使用相同版本、版本码、上游提交和鸿蒙补丁。
+
+| 附件                                             | 用途                                   |
+| ------------------------------------------------ | -------------------------------------- |
+| `OH-Paseo-<版本>-universal-release-unsigned.hap` | 供需要自行签名的用户使用               |
+| `OH-Paseo-<版本>-universal-release.app`          | 供鸿蒙电脑侧载，使用 Developer ID 签名 |
+
+为 `moe.kiwi.ohpaseo` 核实原 APP ID、PC 设备支持及上架历史。按华为文档申请[Developer ID 证书](https://developer.huawei.com/consumer/cn/doc/App/hdc-developerid-cert-0000002794640291/)和[Developer ID 发布 Profile](https://developer.huawei.com/consumer/cn/doc/App/hdc-developerid-profile-0000002765044148/)，在控制台核对类型为 `Developer ID`。普通应用市场发布证书无法用于此流程。首次发布前，在鸿蒙电脑上验证本地安装。
+
+公开版签名配置默认读取仓库外的 `~/.ohos/config/ohpaseo-public-release/build-profile.json5`，也可通过 `OHPASEO_PUBLIC_BUILD_PROFILE` 指定配置文件路径。配置采用 DevEco 的 JSON 格式，默认产品选择公开版的签名配置。云智工坊继续使用独立的上架签名。两者各自保管和备份密钥，不共用证书或私钥。不要提交或分发密钥库、口令、Profile 文件或签名配置。
 
 ```sh
-bash scripts/build-hap.sh release universal unsigned
+bash scripts/build-hap.sh release universal unsigned paseo
+bash scripts/build-app.sh release universal signed paseo
+python3 scripts/verify-harmonyos-release.py
 ```
 
-输出为 `artifacts/OH-Paseo-0.20.3-universal-release-unsigned.hap`，配套发布 SHA-256 校验文件。未签名 HAP 需自行配置签名后安装，公开发布不上传本机开发签名包。`release` 分支保存鸿蒙发布源码，GitHub Release 标签指向对应提交。
+校验脚本只在本地检查 `artifacts/` 中的两个文件。它核对独立 HAP 未签名、外层 APP 签名和 Profile、包名、版本、内置网页及补丁摘要，拒绝已知的应用市场和企业分发类型，并检查签名公钥与已登记的上架公钥不同。仍需在控制台核对 Developer ID 类型。缺少正式签名或任一检查失败时暂停发布。不能用本机调试签名的 release HAP 或未签名 APP 补位。
+
+发布时将 GitHub Release 标签指向 `release` 分支上对应的提交。将校验输出的两行 SHA-256 放入发布说明，只上传这两行所列的文件。上传后核对附件数量、文件名和摘要。
+
+### 客户端运行与调试
 
 应用界面随 HAP 内置，显示所选版本的品牌；云智工坊另提供隐私政策与独立适配鸣谢。手机和平板可在欢迎页或“添加主机”中选择“扫描二维码”，调用鸿蒙系统扫码（含图库入口）添加加密中继主机；也可通过“直接连接”或“粘贴配对链接”添加主机。局域网验证填写 Host `DEVICE_ADDRESS`、端口 `6769`；主机配置在当前应用内持久化。界面从 `paseo://app/` 加载，不依赖 daemon 提供网页。旧版远程网页 origin 的本地配置不会自动迁移，升级后需重新添加主机；远程任务数据仍在 daemon。公网、TLS、语音尚未验证。
 

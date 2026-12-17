@@ -42,7 +42,7 @@
 | 公开供应商/开发者 | 李卓远                    |
 | 目标设备          | 手机、平板、PC/2in1       |
 
-原名称版继续使用 `moe.kiwi.ohpaseo` 及现有签名升级链。两版共用功能源码，品牌与应用身份分开，规则见 [品牌与版本](branding.md)。不要为了商店版卸载原版、迁移其私密数据或替换原版签名。
+原名称版继续使用 `moe.kiwi.ohpaseo`，公开侧载 APP 使用华为 Developer ID 证书及对应的发布 Profile，见[鸿蒙公开发布](../README.harmonyos.md#鸿蒙公开发布)。两版共用功能源码，品牌与应用身份分开，规则见 [品牌与版本](branding.md)。不要为了商店版卸载原版、迁移其私密数据或替换原版签名。
 
 继续处理时打开[华为控制台已保存的版本草稿](https://developer.huawei.com/consumer/cn/hdc-console/#/app/v2082367719977567360?appId=6917621640634373050&projectId=101653523865680259)或[应用信息草稿](https://developer.huawei.com/consumer/cn/hdc-console/#/app/9249519184596237673?appId=6917621640634373050&projectId=101653523865680259)。保存草稿不代表已审核或对外生效。
 

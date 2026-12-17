@@ -1,0 +1,99 @@
+diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
+index be692be..697f228 100644
+--- a/packages/app/src/app/_layout.tsx
++++ b/packages/app/src/app/_layout.tsx
+@@ -20,6 +20,7 @@ import { useActiveWorkspaceExplorerIntent } from "@/screens/workspace/explorer-s
+ import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
+ import { useUsageInSidebar } from "@/usage";
+ import { ComposerEditingSessionsProvider } from "@/composer/editing-session";
++import { HarmonyNavigation } from "@/components/harmonyos-navigation";
+ import { SheetHostScope } from "@/components/ui/isolated-bottom-sheet-modal";
+ import "@/styles/unistyles";
+ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+@@ -886,6 +887,7 @@ function AppShell() {
+       <MobilePanelsProvider>
+         <SettingsRouteEntryBridge />
+         <HorizontalScrollProvider>
++          <HarmonyNavigation />
+           <OpenProjectListener />
+           <AgentNavigationListener />
+           <AppContainer chromeEnabled={shouldShowAppChrome}>
+diff --git a/packages/app/src/constants/platform.ts b/packages/app/src/constants/platform.ts
+index eaba805..1806959 100644
+--- a/packages/app/src/constants/platform.ts
++++ b/packages/app/src/constants/platform.ts
+@@ -22,6 +22,13 @@ import { isElectronRuntime, isElectronRuntimeMac } from "@/desktop/host";
+ /** Browser or Electron — the JS runtime has access to the DOM. */
+ export const isWeb = Platform.OS === "web";
+ 
++/** HarmonyOS tablet WebView, whose side camera inset must not offset the entire workspace. */
++export const isArkWebTablet =
++  isWeb &&
++  typeof navigator !== "undefined" &&
++  /Tablet; OpenHarmony/.test(navigator.userAgent) &&
++  /ArkWeb\//.test(navigator.userAgent);
++
+ /** iOS or Android — the JS runtime is React Native. */
+ export const isNative = Platform.OS !== "web";
+ 
+diff --git a/packages/app/src/hooks/use-workspace-safe-area-insets.ts b/packages/app/src/hooks/use-workspace-safe-area-insets.ts
+new file mode 100644
+index 0000000..32cb782
+--- /dev/null
++++ b/packages/app/src/hooks/use-workspace-safe-area-insets.ts
+@@ -0,0 +1,11 @@
++import { useSafeAreaInsets } from "react-native-safe-area-context";
++import { isArkWebTablet } from "@/constants/platform";
++
++/** Keep system bar insets while allowing the tablet workspace to reach both side edges. */
++export function useWorkspaceSafeAreaInsets() {
++  const insets = useSafeAreaInsets();
++  // ArkWeb exposes the MatePad side camera as a full-height 18px CSS inset.
++  // The workspace already has internal control spacing; offsetting its entire
++  // shell creates a blank strip beside the sidebar when the tablet rotates.
++  return isArkWebTablet ? { ...insets, left: 0, right: 0 } : insets;
++}
+diff --git a/packages/app/src/shell-layout/viewport-provider.tsx b/packages/app/src/shell-layout/viewport-provider.tsx
+index fae5f0b..7fc3e4b 100644
+--- a/packages/app/src/shell-layout/viewport-provider.tsx
++++ b/packages/app/src/shell-layout/viewport-provider.tsx
+@@ -1,6 +1,6 @@
+ import { useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+ import { useWindowDimensions } from "react-native";
+-import { useSafeAreaInsets } from "react-native-safe-area-context";
++import { useWorkspaceSafeAreaInsets } from "@/hooks/use-workspace-safe-area-insets";
+ import { desktopWindowChromeHost } from "@/desktop/window-chrome-host";
+ import { resolveWindowChromeObstruction } from "@/utils/desktop-window";
+ import { WindowInsetsContext } from "@/window-layout/context";
+@@ -13,7 +13,7 @@ import { buildViewportSnapshotFromWeb, isCompactViewportWidth } from "./viewport
+ 
+ export function ViewportProvider({ children }: { children: ReactNode }) {
+   const { width, height, fontScale } = useWindowDimensions();
+-  const { top, right, bottom, left } = useSafeAreaInsets();
++  const { top, right, bottom, left } = useWorkspaceSafeAreaInsets();
+   const chrome = useSyncExternalStore(
+     desktopWindowChromeHost.subscribe,
+     desktopWindowChromeHost.getSnapshot,
+diff --git a/packages/app/src/window-layout/surface.tsx b/packages/app/src/window-layout/surface.tsx
+index 27b22a9..802ad08 100644
+--- a/packages/app/src/window-layout/surface.tsx
++++ b/packages/app/src/window-layout/surface.tsx
+@@ -1,7 +1,8 @@
+ import { useMemo, type ReactNode } from "react";
+ import { View, type StyleProp, type ViewStyle } from "react-native";
+ import { StyleSheet } from "react-native-unistyles";
+-import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
++import { useWorkspaceSafeAreaInsets } from "@/hooks/use-workspace-safe-area-insets";
++import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+ import { isWeb } from "@/constants/platform";
+ import { useWindowLayout } from "./context";
+ import { resolveWorkspaceActionPlacement, type DesktopDivisionLayout } from "./model";
+@@ -16,7 +17,7 @@ export function WindowLayoutSurface({
+   compact: boolean;
+   style: StyleProp<ViewStyle>;
+ }) {
+-  const insets = useSafeAreaInsets();
++  const insets = useWorkspaceSafeAreaInsets();
+   const usesBar = resolveWorkspaceActionPlacement(useWindowLayout()) === "vertical-bar";
+   // Wide browser layouts have no compact header to clear the standalone iOS status bar.
+   // Native window chrome owns its own top band.

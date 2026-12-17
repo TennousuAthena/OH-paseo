@@ -114,11 +114,7 @@ dist/
 *.p12
 local.properties
 upstream/paseo/
-certs/*.p12
-certs/*.csr
-certs/*.p7b
-certs/*.cer
-certs/*.json
+/certs/
 **/harmonyos-push/service-account*.json
 /integrations/harmonyos-push/node_modules
 platform/harmonyos/.idea/

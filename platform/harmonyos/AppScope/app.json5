@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "moe.kiwi.ohpaseo",
     "vendor": "OH-Paseo",
-    "versionCode": 1000017,
-    "versionName": "0.20.3",
+    "versionCode": 1000018,
+    "versionName": "0.21.5",
     "icon": "$media:paseo_icon",
     "label": "$string:app_name"
   }

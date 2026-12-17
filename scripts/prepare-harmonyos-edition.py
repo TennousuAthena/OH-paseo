@@ -5,8 +5,8 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 
+from harmonyos_signing import check_public_key, read_profile
 from harmonyos_editions import ROOT, app_brand_source, load_edition, privacy_revision, write_json
 
 
@@ -34,20 +34,11 @@ def signing_configuration(path, config, require_release=False):
             if not resolved.is_file():
                 raise ValueError(f'Signing {field} file does not exist')
             material[field] = str(resolved.resolve())
-    # Profile payload is public application metadata. Do not inspect the private
-    # key store, or emit signing configuration/passwords in logs.
-    extracted = subprocess.run(
-        ['openssl', 'cms', '-verify', '-noverify', '-inform', 'DER', '-in', active[0]['material']['profile']],
-        capture_output=True,
-    )
-    try:
-        payload = json.loads(extracted.stdout)
-    except ValueError as error:
-        raise ValueError('Cannot inspect the selected application Profile metadata') from error
-    if extracted.returncode or payload.get('bundle-info', {}).get('bundle-name') != config['bundleName']:
-        raise ValueError('Signing Profile does not belong to the selected application bundle')
-    if require_release and payload.get('type') != 'release':
-        raise ValueError('The store release requires a release Profile; a debug Profile is not sufficient')
+    payload = read_profile(active[0]['material']['profile'], config, require_release)
+    if require_release and config['bundleName'] == load_edition('paseo')['bundleName']:
+        check_public_key(payload)
+        # Staging needs only the selected public signing identity.
+        application['signingConfigs'] = active
     return profile
 
 
@@ -67,7 +58,17 @@ def prepare(edition, signing, stage_paseo=False, root=ROOT, build_mode='debug'):
     signing_profile = None
     signing_data = None
     if signing == 'signed':
-        if edition == 'paseo':
+        if edition == 'paseo' and build_mode == 'release':
+            configured = os.environ.get('OHPASEO_PUBLIC_BUILD_PROFILE')
+            signing_profile = Path(configured).expanduser() if configured else (
+                Path.home() / '.ohos/config/ohpaseo-public-release/build-profile.json5'
+            )
+            if not signing_profile.is_file():
+                raise ValueError('Missing OH-Paseo public release signing configuration. '
+                                 'Set OHPASEO_PUBLIC_BUILD_PROFILE to the dedicated build profile.')
+            if signing_profile.resolve() == (source / 'build-profile.json5').resolve():
+                raise ValueError('Use a separate build profile for public releases')
+        elif edition == 'paseo':
             signing_profile = source / 'build-profile.json5'
         else:
             configured = os.environ.get('OHPASEO_BUILD_PROFILE')
@@ -82,7 +83,7 @@ def prepare(edition, signing, stage_paseo=False, root=ROOT, build_mode='debug'):
                 'or create certs/build-profile.yunzhi.json; use unsigned for local package checks.'
             )
         signing_data = signing_configuration(signing_profile.resolve(), config,
-                                             edition == 'yunzhi' and build_mode == 'release')
+                                             build_mode == 'release')
 
     target = root / 'artifacts/build' / edition
     if target.exists():
@@ -101,10 +102,6 @@ def prepare(edition, signing, stage_paseo=False, root=ROOT, build_mode='debug'):
     for product in build_profile['app']['products']:
         if product['name'] == 'default':
             product.setdefault('output', {})['artifactName'] = config['artifactName']
-    write_json(target / 'build-profile.json5', build_profile)
-    if signing_data:
-        (target / 'build-profile.json5').chmod(0o600)
-
     app_path = target / 'AppScope/app.json5'
     app = json.loads(app_path.read_text())
     app['app'].update({
@@ -157,6 +154,10 @@ def prepare(edition, signing, stage_paseo=False, root=ROOT, build_mode='debug'):
         native_profile['buildOption'].pop('externalNativeOptions', None)
         native_profile['buildOption'].pop('nativeLib', None)
         write_json(native_profile_path, native_profile)
+    staged_profile = target / 'build-profile.json5'
+    if signing_data:
+        staged_profile.touch(mode=0o600, exist_ok=False)
+    write_json(staged_profile, build_profile)
     return target
 
 

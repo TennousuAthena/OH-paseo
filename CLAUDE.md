@@ -14,6 +14,14 @@ Paseo is a mobile app for monitoring and controlling your local AI coding agents
 
 接着电源时用本项目的一键命令 `sh scripts/harmonyos-charging-awake.sh run <HDC目标>`，调试期间保持运行。脚本接电时获取系统屏幕唤醒锁，`status` 显示供电来源、唤醒锁、实际屏幕状态和原休眠时间。拔线、调试失联或执行 `stop` 时，设备释放本次获取的锁。结束后核对唤醒锁与原休眠时间。
 
+## 鸿蒙公开发布
+
+0.21.5 分两次发布。先只上传未签名的通用 release HAP，将 SHA-256 写入发布说明。鸿蒙电脑 APP 的签名方案确认后，再按下方流程校验两个包，向同一个 Release 补传 APP 并更新摘要。
+
+OH-Paseo 的 GitHub Release 只上传两个同版本的附件，分别是未签名的通用 release HAP 和使用华为 Developer ID 证书及配套发布 Profile 签名的 APP（供鸿蒙电脑侧载）。将两个 SHA-256 写进发布说明。上传前运行 `python3 scripts/verify-harmonyos-release.py`，按输出的两个文件名逐一上传，随后核对远端附件。缺包、签名不符或验签失败时停止发布。不要上传调试签名包、未签名 APP、额外校验文件或整个产物目录。
+
+公开版使用独立的 Developer ID 证书、私钥和 Developer ID 发布 Profile，与应用市场上架版和本机调试配置分开保管。签名材料和口令不得入库、上传或写进日志。构建命令见 [公开发布说明](README.harmonyos.md#鸿蒙公开发布)。
+
 ## Repository map
 
 This is an npm workspace monorepo:

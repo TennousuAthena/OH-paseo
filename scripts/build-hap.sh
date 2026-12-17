@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 MODE="${1:-debug}"
 ARTIFACT_TARGET="${2:-universal}"
 SIGNING="${3:-signed}"
@@ -15,7 +15,15 @@ case "$PACKAGE_FORMAT" in hap|app) ;; *) echo 'Invalid package format: use hap o
 mkdir -p "$ROOT_DIR/artifacts"
 LOCK_DIR="$ROOT_DIR/artifacts/.harmonyos-build-lock"
 mkdir "$LOCK_DIR" 2>/dev/null || { echo "A HarmonyOS build is already running (lock: $LOCK_DIR)" >&2; exit 1; }
-trap 'rmdir "$LOCK_DIR"' EXIT
+PROJECT_DIR=""
+cleanup() {
+  if [[ "$PACKAGE_FORMAT" == app && "$SIGNING" == signed && "$MODE" == release &&
+        "$PROJECT_DIR" == "$ROOT_DIR/artifacts/build/$EDITION" ]]; then
+    rm -f "$PROJECT_DIR/build-profile.json5"
+  fi
+  rmdir "$LOCK_DIR"
+}
+trap cleanup EXIT
 bash "$ROOT_DIR/scripts/prepare-paseo-snapshot.sh" "$EDITION"
 if [[ "$PACKAGE_FORMAT" == app ]]; then
   PROJECT_DIR="$(python3 "$ROOT_DIR/scripts/prepare-harmonyos-edition.py" "$EDITION" "$SIGNING" --stage-paseo --build-mode "$MODE")"

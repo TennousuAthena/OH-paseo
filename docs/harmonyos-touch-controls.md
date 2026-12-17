@@ -1,6 +1,6 @@
 # HarmonyOS 触屏下的悬停控件
 
-鸿蒙手机、平板和带触摸屏的电脑上，手指操作时，只靠鼠标悬停才出现的控件要常驻显示或改用轻点打开。改动在 `web/patches/0.20.3/0015-touch-hover-affordances.patch`，适用于原版 `0.20.3`。`0.19.2` 及更早的补丁自带 `useAlwaysShowHoverControls()`，`0.20.0` 起上游有了 `useRevealsWithoutHover()`，补丁并入它。云智工坊（`0.16.2`）没有这项修复。
+鸿蒙手机、平板和带触摸屏的电脑上，手指操作时，只靠鼠标悬停才出现的控件要常驻显示或改用轻点打开。改动在 `web/patches/0.21.5/0015-touch-hover-affordances.patch`，适用于原版 `0.21.5`。`0.19.2` 及更早的补丁自带 `useAlwaysShowHoverControls()`，`0.20.0` 起上游有了 `useRevealsWithoutHover()`，补丁并入它。云智工坊（`0.16.2`）没有这项修复。
 
 ## 现象
 
